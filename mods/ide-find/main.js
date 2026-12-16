@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme, checking, nextCommand, shared, readTextFile, writeTextFile, notify } from "herdr";
-import { project, openInEditor, fileTint, FILETABS, DIRTY, UI, panelHeader, button, countBadge, field as fieldFrame, tint, hairline } from "./common.js";
+import { project, openInEditor, fileTint, fileIcon, FILETABS, DIRTY, UI, panelHeader, button, countBadge, field as fieldFrame, tint, hairline } from "./common.js";
 
 const MAX_FILES = 300, MAX_MATCHES = 2000;
 
@@ -164,7 +164,7 @@ export default class Find extends View {
           const head = h_flex().id(`fg-${g.file}`).h(UI.h.row).flex_none().mx(UI.inset).mt(2).pl(6).pr(6).gap(6).items_center().rounded(UI.radius.md).cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => { folded ? this.folded.delete(g.file) : this.folded.add(g.file); cx.notify(); })
             .child(svg(`mods/files/chevron-${folded ? "right" : "down"}.svg`).size(10).flex_none().text_color(t.dim))
-            .child(div().size(7).flex_none().rounded(2).bg(fileTint(name, t)))
+            .child(fileIcon(name, t, { size: 14 }))
             .child(div().flex_none().max_w(180).truncate().font_medium().child(name))
             .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(dir))
             .child(countBadge(t, g.matches.length));

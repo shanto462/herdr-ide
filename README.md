@@ -74,6 +74,10 @@ Then add the `layout:ide` section from [`keys.json`](keys.json) to your `~/.conf
 
 Every panel, popup and page is built from the same parts, defined at the end of each mod's `common.js`: one scale of sizes and text, sentence-case headers, rows inset from the panel edge with rounded hover and selection, quiet icon buttons, real primary and secondary buttons, count badges, chips, key hints and empty states. Popups share a search row, rounded rows and a key-hint footer; the editor's diff options are segmented controls. Colours come only from the theme, so the parts follow light, dark and glass themes alike. On macOS the window buttons sit on a soft pill so they stay visible when the window loses focus, and the title bar fades back like a native one.
 
+## File icons
+
+Every place a file shows up (Explorer, tabs, Git, Compare, Search, Problems, Quick Open, Home) uses one icon theme, defined at the end of `common.js`. Languages and tools use the brand marks Herdr already ships in its `icons/` folder (Simple Icons, CC0). Other file kinds, and folders, use outline glyphs drawn for this repo in `mods/ide-explorer/filetypes/`. Common folders get a colour by role: source, tests, docs, scripts, assets and config. Build output and dependency folders are greyed. Each colour is checked against the current theme's panel and nudged toward the text colour until it holds 3:1, so icons read on light, dark and glass themes. The Explorer also draws indent guides, darker above the open file.
+
 ## Liquid glass
 
 The layout blurs the desktop behind the window (`window_blur`) and floats the sidebar and editor as rounded glass panels. The look comes from two translucent themes, `liquid-glass-light` and `liquid-glass-dark`, which follow the system appearance. Any other theme picked in Settings > Look still works; solid themes simply turn the panels opaque. Terminals are 90% opaque (`terminal_opacity` in `layouts/ide.json`; `1` makes them solid): more glass than that lets the wallpaper decide how readable the text is.

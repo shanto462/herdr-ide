@@ -5,7 +5,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, watchFolder, theme, shared, setShared, openOverlay, notify, checking, nextCommand, spaces } from "herdr";
-import { SCM, TURNS, activeSpace, project, ensureProject, openInEditor, fileTint, sh, UI, panelHeader, sectionHeader, listRow, button, chip, field, hairline, emptyState, tint } from "./common.js";
+import { SCM, TURNS, activeSpace, project, ensureProject, openInEditor, fileTint, fileIcon, sh, UI, panelHeader, sectionHeader, listRow, button, chip, field, hairline, emptyState, tint } from "./common.js";
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
 const BASES = "ide.git.base"; // { [repo toplevel]: branch }
@@ -311,7 +311,7 @@ export default class Git extends View {
     return listRow(t, id, { indent: 14 + depth * 14 })
       .on_hover((h, cx) => this.setHover(id, h, cx))
       .on_click((e, cx) => onClick(e, cx))
-      .child(div().size(7).flex_none().rounded(2).bg(fileTint(name, t)))
+      .child(fileIcon(name, t, { size: 14 }))
       .child(div().flex_none().max_w(170).truncate().text_color(f.mark === "D" ? t.dim : t.foreground).when(f.mark === "D", (e) => e.line_through()).child(name))
       .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(dir))
       .when(hovered, (e) => e.children(buttons))

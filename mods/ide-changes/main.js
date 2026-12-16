@@ -6,7 +6,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, VirtualListScrollHandle, ScrollHandle, Scrollbar, InputState, Input } from "gpui-base";
 import { props, theme, exec, shared, setShared, openOverlay, notify, settings, checking, run } from "herdr";
-import { openInEditor, fileTint, paper, FILETABS, diffView, setDiffView, FULL, pairRows, UI, alpha, tint, hairline, sectionHeader, listRow, chip, emptyState } from "./common.js";
+import { openInEditor, fileTint, fileIcon, paper, FILETABS, diffView, setDiffView, FULL, pairRows, UI, alpha, tint, hairline, sectionHeader, listRow, chip, emptyState } from "./common.js";
 
 const PICK = "ide.compare.pick"; // { uid, side: "base" | "head", branch, at } from the branch picker
 const BASES = "ide.git.base";    // { [repo top]: branch } the last base compared against
@@ -279,7 +279,7 @@ export default class Changes extends View {
           .hover((x) => x.bg(t.hover))
           .child(svg(`mods/files/chevron-${folded ? "right" : "down"}.svg`).size(10).flex_none().text_color(t.dim))
           .child(div().w(12).flex_none().font_semibold().text_color(t[MARK[f.mark] ?? "dim"]).child(f.mark))
-          .child(div().size(7).flex_none().rounded(2).bg(fileTint(name, t)))
+          .child(fileIcon(name, t, { size: 14 }))
           .child(div().flex_none().font_semibold().child(name))
           .child(div().text_color(t.dim).child(f.mark === "R" && f.from ? `${f.path.slice(0, -name.length)} ← ${f.from}` : f.path.slice(0, -name.length)))
           .child(div().font_medium().text_color(t.ansi2).child(`+${f.add}`))
