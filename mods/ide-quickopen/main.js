@@ -5,7 +5,7 @@ import { props, closeOverlay } from "herdr";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme, run, shared, setShared } from "herdr";
 import { makeEntry, search } from "./score.js";
-import { project, activeSpace, openInEditor, RECENT, ACTIVE, GOTO } from "./common.js";
+import { project, activeSpace, openInEditor, RECENT, ACTIVE, GOTO, UI, hairline, kbd } from "./common.js";
 
 const VISIBLE = 14, LIMIT = 200;
 const close = () => (props()?.overlay ? closeOverlay(props().overlay) : run("mod.open", { name: "ide-quickopen" }));
@@ -91,17 +91,17 @@ export default class Search extends View {
 
   row(entry, index, t) {
     const dir = entry.path.slice(0, entry.path.length - entry.name.length).replace(/\/$/, "");
-    return h_flex().id(`find-${entry.path}`).h(30).flex_none().px(10).gap(9).items_center().rounded(7).cursor_pointer()
+    return h_flex().id(`find-${entry.path}`).h(32).flex_none().mx(UI.inset).px(10).gap(9).items_center().rounded(UI.radius.md).cursor_pointer()
       .when(index === this.at, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.open(entry, cx))
       .child(svg("mods/files/file.svg").size(14).flex_none().text_color(t.muted))
-      .child(div().flex_none().max_w(300).truncate().child(entry.name))
+      .child(div().flex_none().max_w(300).truncate().font_medium().child(entry.name))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(dir));
   }
 
   render() {
     const t = theme(), shown = this.results.slice(this.top, this.top + VISIBLE);
-    return v_flex().id("ide-quickopen").track_focus(this.handle).size_full().min_h(0).p(10).gap(8).bg(t.popover).text_color(t.foreground).text_size(13)
+    return v_flex().id("ide-quickopen").track_focus(this.handle).size_full().min_h(0).py(4).gap(0).rounded(12).border_1().border_color(t.border).bg(t.popover).text_color(t.foreground).text_size(13)
       .on_key_down((e, cx) => {
         if (e.key === "escape") return close();
         if (e.key === "down") this.move(1);
@@ -115,13 +115,17 @@ export default class Search extends View {
         this.top = Math.max(0, Math.min(Math.max(0, this.results.length - VISIBLE), this.top + (e.delta.y > 0 ? -1 : 1)));
         cx.notify();
       })
-      .child(h_flex().h(36).flex_none().px(10).gap(8).items_center().rounded(9).border_1().border_color(t.accent).bg(t.background)
+      .child(h_flex().h(40).flex_none().px(14).gap(10).items_center().border_b_1().border_color(hairline(t))
         .child(svg("mods/workspace-chrome/search.svg").size(15).flex_none().text_color(t.dim))
         .child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground))
         .child(div().flex_none().text_size(11).text_color(t.dim).child(this.entries.length ? `${this.results.length === LIMIT ? `${LIMIT}+` : this.results.length} of ${this.entries.length}` : "")))
-      .child(v_flex().flex_1().min_h(0)
-        .when(Boolean(this.recent) && shown.length > 0, (e) => e.child(div().px(10).pt(2).pb(4).text_size(10.5).font_semibold().text_color(t.dim).child("RECENT")))
+      .child(v_flex().flex_1().min_h(0).pt(6)
+        .when(Boolean(this.recent) && shown.length > 0, (e) => e.child(div().px(16).pt(2).pb(4).text_size(10.5).font_semibold().text_color(t.dim).child("Recent")))
         .children(shown.map((entry, i) => this.row(entry, this.top + i, t)))
-        .when(!shown.length, (e) => e.child(div().p(10).text_color(t.dim).child(this.status ?? (this.line && !this.parse().name ? `↵ go to line ${this.line} in the shown file` : this.recent ? "No recent files: type to search" : "No matching files")))));
+        .when(!shown.length, (e) => e.child(div().px(16).py(10).text_color(t.dim).child(this.status ?? (this.line && !this.parse().name ? `↵ go to line ${this.line} in the shown file` : this.recent ? "No recent files: type to search" : "No matching files")))))
+      .child(h_flex().h(30).flex_none().px(14).gap(10).items_center().border_t_1().border_color(hairline(t)).text_size(UI.text.xs).text_color(t.dim)
+        .child(h_flex().gap(4).items_center().child(kbd(t, "↑↓")).child("navigate"))
+        .child(h_flex().gap(4).items_center().child(kbd(t, "⏎")).child("open"))
+        .child(h_flex().gap(4).items_center().child(kbd(t, "esc")).child("close")));
   }
 }

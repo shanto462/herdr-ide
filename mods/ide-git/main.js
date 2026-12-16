@@ -5,11 +5,11 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, watchFolder, theme, shared, setShared, openOverlay, notify, checking, nextCommand, spaces } from "herdr";
-import { SCM, TURNS, activeSpace, project, ensureProject, openInEditor, fileTint, sh } from "./common.js";
+import { SCM, TURNS, activeSpace, project, ensureProject, openInEditor, fileTint, sh, UI, panelHeader, sectionHeader, listRow, button, chip, field, hairline, emptyState, tint } from "./common.js";
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
 const BASES = "ide.git.base"; // { [repo toplevel]: branch }
-const MENU = { mod: "ide-sync", kind: "popup", width: 340, height: 400 };
+const MENU = { mod: "ide-sync", kind: "popup", width: 340, height: 452 };
 // Pull / push / fetch variants, by command name (ide-sync, the palette and keys send these).
 const SYNC = {
   fetch: { label: "Fetch", steps: () => [["fetch", "--all", "--prune"]] },
@@ -261,20 +261,22 @@ export default class Git extends View {
     const turns = (shared(TURNS)?.[activeSpace()?.id] ?? []).filter((x) => x.top === s.top);
     if (!turns.length) return [];
     const ago = (at) => { const m = Math.round((Date.now() - at) / 60000); return m < 1 ? "just now" : m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`; };
-    const rows = [this.section("turns", "AGENT TURNS", turns.length, t)];
+    const rows = [this.section("turns", "Agent turns", turns.length, t)];
     if (!this.sections.turns) return rows;
     for (const turn of turns.slice(0, 10)) {
       const open = this.expanded.has(turn.id), add = turn.files.reduce((n, f) => n + (f.add ?? 0), 0), del = turn.files.reduce((n, f) => n + (f.del ?? 0), 0);
-      rows.push(h_flex().id(`tu-${turn.id}`).h(36).flex_none().pl(10).pr(6).gap(6).items_center().cursor_pointer().hover((x) => x.bg(t.hover))
+      const rid = `tu-${turn.id}`, lit = this.hover === rid || this.confirmTurn === turn.id;
+      rows.push(listRow(t, rid, { h: UI.h.row2 }).pl(6).gap(8)
+        .on_hover((h, cx) => this.setHover(rid, h, cx))
         .on_click((_e, cx) => { open ? this.expanded.delete(turn.id) : this.expanded.add(turn.id); cx.notify(); })
         .child(svg(`mods/files/chevron-${open ? "down" : "right"}.svg`).size(10).flex_none().text_color(t.dim))
-        .child(svg("mods/ide-explorer/icons/bot.svg").size(13).flex_none().text_color(t.accent))
-        .child(v_flex().flex_1().min_w(0)
-          .child(div().truncate().text_size(12).child(`${turn.agent} · ${turn.tab}`))
+        .child(h_flex().size(22).flex_none().items_center().justify_center().rounded(6).bg(t.selected).child(svg("mods/ide-explorer/icons/bot.svg").size(13).text_color(t.accent)))
+        .child(v_flex().flex_1().min_w(0).gap(1)
+          .child(div().truncate().text_size(12).font_medium().child(`${turn.agent} · ${turn.tab}`))
           .child(h_flex().gap(6).text_size(10.5).text_color(t.dim).child(div().child(`${turn.files.length} file${turn.files.length === 1 ? "" : "s"} · ${ago(turn.at)}`))
             .child(div().text_color(t.ansi2).child(`+${add}`)).child(div().text_color(t.ansi1).child(`−${del}`))))
-        .child(this.icon(`tu-rev-${turn.id}`, "mods/ide-explorer/icons/discard.svg", this.confirmTurn === turn.id ? "Click again: revert every file of this turn" : "Revert this whole turn", (cx) => this.revertTurn(turn, null, cx), t,
-          this.confirmTurn === turn.id ? div().text_color(t.ansi1).child("confirm") : null)));
+        .when(lit, (e) => e.child(this.icon(`tu-rev-${turn.id}`, "mods/ide-explorer/icons/discard.svg", this.confirmTurn === turn.id ? "Click again: revert every file of this turn" : "Revert this whole turn", (cx) => this.revertTurn(turn, null, cx), t,
+          this.confirmTurn === turn.id ? div().text_color(t.ansi1).child("confirm") : null))));
       if (open) for (const f of turn.files) rows.push(this.fileRow(f, `tf-${turn.id}-${f.path}`, t,
         (e) => openInEditor({ kind: "diff", path: `${turn.top}/${f.path}`, on: turn.on, root: turn.top, rel: f.path, ref: `turn:${turn.before}..${turn.after}`, preview: e.click_count < 2 }),
         [this.icon(`tf-rev-${turn.id}-${f.path}`, "mods/ide-explorer/icons/discard.svg", "Revert this file to before the turn", (cx) => this.revertTurn(turn, f, cx), t)], 1));
@@ -285,28 +287,29 @@ export default class Git extends View {
   // ---------- view ----------
 
   icon(id, path, tip, action, t, extra) {
-    return h_flex().id(id).h(22).px(4).gap(3).items_center().rounded(5).cursor_pointer().text_color(t.dim).text_size(11).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
+    return h_flex().id(id).h(24).min_w(24).px(5).gap(3).flex_none().items_center().justify_center().rounded(6).cursor_pointer().text_color(t.dim).text_size(11).font_medium().hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); action(cx); }).child(svg(path).size(13)).when(Boolean(extra), (e) => e.child(extra));
   }
 
   section(key, title, count, t, actions = []) {
     const open = this.sections[key];
-    return h_flex().id(`gs-${key}`).h(26).flex_none().pl(8).pr(6).gap(5).items_center().cursor_pointer().hover((s) => s.bg(t.hover))
+    return sectionHeader(t, `gs-${key}`, title, open, { count, actions })
       .on_click((_e, cx) => { this.sections[key] = !open; if (key === "history" && !open && !this.commits.length) { const k = this.key; cx.spawn(async (cx) => { await this.loadHistory(k); cx.notify(); }); } cx.notify(); })
-      .child(svg(`mods/files/chevron-${open ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim))
-      .child(div().text_size(11).font_semibold().text_color(t.muted).child(title))
-      .when(count !== null, (e) => e.child(div().px(5).rounded(8).bg(t.raised).text_size(10.5).text_color(t.muted).child(String(count))))
-      .child(div().flex_1())
-      .children(actions);
+      ;
+  }
+
+  setHover(id, h, cx) {
+    const next = h ? id : this.hover === id ? null : this.hover;
+    if (next !== this.hover) { this.hover = next; cx.notify(); }
   }
 
   fileRow(f, id, t, onClick, buttons = [], depth = 0) {
     const name = f.path.split("/").pop(), dir = f.path.slice(0, -name.length).replace(/\/$/, "");
     const color = f.mark === "U" || f.mark === "A" ? t.ansi2 : f.mark === "D" || f.mark === "!" ? t.ansi1 : f.mark === "R" ? t.ansi4 : t.blocked;
     const hovered = this.hover === id;
-    return h_flex().id(id).h(24).flex_none().pl(22 + depth * 14).pr(6).gap(6).items_center().cursor_pointer().hover((s) => s.bg(t.hover))
-      .on_hover((h, cx) => { const next = h ? id : this.hover === id ? null : this.hover; if (next !== this.hover) { this.hover = next; cx.notify(); } })
+    return listRow(t, id, { indent: 14 + depth * 14 })
+      .on_hover((h, cx) => this.setHover(id, h, cx))
       .on_click((e, cx) => onClick(e, cx))
       .child(div().size(7).flex_none().rounded(2).bg(fileTint(name, t)))
       .child(div().flex_none().max_w(170).truncate().text_color(f.mark === "D" ? t.dim : t.foreground).when(f.mark === "D", (e) => e.line_through()).child(name))
@@ -314,81 +317,77 @@ export default class Git extends View {
       .when(hovered, (e) => e.children(buttons))
       .when(!hovered && Boolean(f.add), (e) => e.child(div().text_size(10.5).text_color(t.ansi2).child(`+${f.add}`)))
       .when(!hovered && Boolean(f.del), (e) => e.child(div().text_size(10.5).text_color(t.ansi1).child(`−${f.del}`)))
-      .child(div().w(12).flex_none().text_size(10.5).text_color(color).child(f.mark));
+      .child(div().w(14).flex_none().text_size(10.5).font_semibold().text_color(color).text_center().child(f.mark));
   }
 
   render() {
     const t = theme(), s = this.state, p = project();
-    const head = h_flex().h(34).flex_none().pl(14).pr(6).gap(1).items_center()
-      .child(div().flex_1().text_size(11).font_semibold().text_color(t.muted).child("GIT"))
-      .when(Boolean(s?.repo), (e) => e
-        .child(this.icon("g-fetch", "mods/ide-explorer/icons/fetch.svg", "Fetch all remotes", (cx) => this.fetch(cx), t))
-        .child(this.icon("g-pull", "mods/ide-explorer/icons/pull.svg", `Pull (fast-forward only)${s.behind ? ` · ${s.behind} behind` : ""}`, (cx) => this.pull(cx), t, s.behind ? div().child(String(s.behind)) : null))
-        .child(this.icon("g-push", "mods/ide-explorer/icons/push.svg", s.upstream ? `Push to ${s.upstream}${s.ahead ? ` · ${s.ahead} ahead` : ""}` : "Publish branch to origin", (cx) => this.push(cx), t, s.ahead ? div().child(String(s.ahead)) : !s.upstream ? div().child("publish") : null))
-        .child(this.icon("g-sync-menu", "mods/ide-explorer/icons/more.svg", "Pull, push and fetch options…", () => openOverlay(MENU), t)));
-    if (!p) return v_flex().size_full().bg(t.chrome).text_color(t.dim).child(head).child(div().p(14).child("No project folder"));
+    const head = panelHeader(t, "Git", { id: "g-head", actions: !s?.repo ? [] : [
+        this.icon("g-fetch", "mods/ide-explorer/icons/fetch.svg", "Fetch all remotes", (cx) => this.fetch(cx), t),
+        this.icon("g-pull", "mods/ide-explorer/icons/pull.svg", `Pull (fast-forward only)${s.behind ? ` · ${s.behind} behind` : ""}`, (cx) => this.pull(cx), t, s.behind ? div().child(String(s.behind)) : null),
+        this.icon("g-push", "mods/ide-explorer/icons/push.svg", s.upstream ? `Push to ${s.upstream}${s.ahead ? ` · ${s.ahead} ahead` : ""}` : "Publish branch to origin", (cx) => this.push(cx), t, s.ahead ? div().child(String(s.ahead)) : !s.upstream ? div().child("publish") : null),
+        this.icon("g-sync-menu", "mods/ide-explorer/icons/more.svg", "Pull, push and fetch options…", () => openOverlay(MENU), t)] });
+    if (!p) return v_flex().size_full().bg(t.chrome).text_color(t.dim).child(head).child(emptyState(t, { icon: "mods/workspace-chrome/git-branch.svg", title: "No project folder" }));
     if (s && !s.repo) return v_flex().size_full().bg(t.chrome).text_color(t.dim).text_size(12.5).child(head)
-      .child(v_flex().p(14).gap(10).child(div().child(`${p.name} is not a git repository.`))
-        .child(div().id("g-init").h(28).px(12).flex().items_center().justify_center().rounded(6).bg(t.solid).text_color(t.solid_foreground).cursor_pointer()
-          .on_click((_e, cx) => this.act(cx, "Init", [["init"]])).child("Initialize repository")));
-    if (!s) return v_flex().size_full().bg(t.chrome).text_color(t.dim).child(head).child(div().p(14).child(this.error ?? "Reading repository…"));
+      .child(v_flex().items_center().child(emptyState(t, { icon: "mods/workspace-chrome/git-branch.svg", title: `${p.name} is not a git repository` }))
+        .child(button(t, "g-init", "Initialize repository", { variant: "primary" }).on_click((_e, cx) => this.act(cx, "Init", [["init"]]))));
+    if (!s) return v_flex().size_full().bg(t.chrome).text_color(t.dim).child(head).child(div().px(14).py(8).text_size(12).child(this.error ?? "Reading repository…"));
 
-    const pickers = h_flex().px(10).pb(6).gap(6).flex_none().items_center().text_size(12)
-      .child(h_flex().id("g-branch").min_w(0).flex_1().h(26).px(8).gap(6).items_center().rounded(6).border_1().border_color(t.border).cursor_pointer().hover((x) => x.bg(t.hover))
+    const picker = (id) => h_flex().id(id).h(UI.h.control).px(9).gap(6).items_center().rounded(UI.radius.md).bg(t.raised).border_1().border_color(t.border).shadow_xs().cursor_pointer().hover((x) => x.bg(t.hover));
+    const pickers = h_flex().px(UI.pad).pb(8).gap(6).flex_none().items_center().text_size(12.5)
+      .child(picker("g-branch").min_w(0).flex_1()
         .tooltip("Switch or create a branch").on_click(() => openOverlay({ mod: "ide-branches", kind: "popup", width: 460, height: 520, props: { mode: "switch" } }))
         .child(svg("mods/workspace-chrome/git-branch.svg").size(13).flex_none().text_color(t.accent))
-        .child(div().min_w(0).flex_1().truncate().child(s.branch))
+        .child(div().min_w(0).flex_1().truncate().font_medium().child(s.branch))
         .child(svg("mods/files/chevron-down.svg").size(10).flex_none().text_color(t.dim)))
-      .child(h_flex().id("g-worktree").flex_none().h(26).px(8).gap(5).items_center().rounded(6).border_1().border_color(t.border).cursor_pointer().hover((x) => x.bg(t.hover))
+      .child(picker("g-worktree").flex_none()
         .tooltip("Switch worktree (stays in this space)").on_click(() => openOverlay({ mod: "ide-worktrees", kind: "popup", width: 520, height: 460 }))
-        .child(svg("mods/ide-explorer/icons/worktree.svg").size(13).text_color(t.muted)).child(div().text_size(11.5).text_color(t.muted).child("worktree")));
+        .child(svg("mods/ide-explorer/icons/worktree.svg").size(13).text_color(t.muted)).child(div().text_size(12).text_color(t.muted).child("worktree")));
 
-    const syncBtn = (id, label, tip, name, primary) => h_flex().id(id).flex_1().h(26).gap(5).items_center().justify_center().rounded(6).cursor_pointer().text_size(11.5).font_medium()
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground).border_1().border_color(primary ? t.solid : t.border).hover((x) => x.opacity(0.88))
-      .tooltip(tip).on_click((_e, cx) => this.sync(name, cx)).child(label);
+    const syncBtn = (id, label, tip, name, primary) => button(t, id, label, { variant: primary ? "primary" : "secondary", grow: true })
+      .tooltip(tip).on_click((_e, cx) => this.sync(name, cx));
     const syncBar = !s.upstream
-      ? h_flex().px(10).pb(6).gap(6).flex_none().child(syncBtn("g-publish", "Publish branch", "Push this branch to origin and track it", "push", true))
+      ? h_flex().px(UI.pad).pb(8).gap(6).flex_none().child(syncBtn("g-publish", "Publish branch", "Push this branch to origin and track it", "push", true))
       : s.ahead || s.behind
-        ? h_flex().px(10).pb(6).gap(6).flex_none()
+        ? h_flex().px(UI.pad).pb(8).gap(6).flex_none()
           .when(Boolean(s.behind), (e) => e.child(syncBtn("g-bar-pull", `↓ Pull ${s.behind}`, `Fast-forward from ${s.upstream} (other pulls: ⋯)`, "pull", !s.ahead)))
           .when(Boolean(s.ahead), (e) => e.child(syncBtn("g-bar-push", `↑ Push ${s.ahead}`, `Push to ${s.upstream}`, "push", !s.behind)))
           .when(Boolean(s.ahead && s.behind), (e) => e.child(syncBtn("g-bar-sync", "⇅ Sync", `Pull with rebase, then push to ${s.upstream}`, "sync", true)))
         : null;
 
     const canCommit = Boolean(this.message.trim()) && !this.busy && (s.staged.length || s.changes.length);
-    const commitBox = v_flex().px(10).pb(8).gap(6).flex_none()
-      .child(div().id("g-msg").h(30).px(8).flex().items_center().rounded(6).border_1().border_color(t.input).bg(t.background).cursor_text()
+    const commitBox = v_flex().px(UI.pad).pb(UI.pad).gap(8).flex_none()
+      .child(field(t, "g-msg", { h: 32 })
         .on_key_down((e, cx) => { if (e.key === "enter" && (e.modifiers?.platform || e.modifiers?.control)) { this.commit(cx, false); cx.stop_propagation(); } })
         .child(Input.new(this.input).flex_1().h_full().text_size(12.5).text_color(t.foreground)))
       .child(h_flex().gap(6)
-        .child(div().id("g-commit").flex_1().h(28).flex().items_center().justify_center().rounded(6).text_size(12).font_medium()
-          .bg(canCommit ? t.solid : t.raised).text_color(canCommit ? t.solid_foreground : t.dim).when(Boolean(canCommit), (e) => e.cursor_pointer())
-          .on_click((_e, cx) => this.commit(cx, false))
-          .child(this.busy ? `${this.busy}…` : s.staged.length ? `Commit ${s.staged.length} staged` : s.changes.length ? `Commit all (${s.changes.length})` : "Nothing to commit"))
-        .child(div().id("g-amend").h(28).px(10).flex().items_center().rounded(6).text_size(11.5).bg(t.raised).text_color(t.muted).cursor_pointer().hover((x) => x.text_color(t.foreground))
-          .tooltip("Amend the last commit (with this message, or keep its message)").on_click((_e, cx) => this.commit(cx, true)).child("Amend")));
+        .child(button(t, "g-commit", this.busy ? `${this.busy}…` : s.staged.length ? `Commit ${s.staged.length} staged` : s.changes.length ? `Commit all (${s.changes.length})` : "Nothing to commit",
+          { variant: canCommit ? "solid" : "secondary", disabled: !canCommit, grow: true, icon: "mods/ide-explorer/icons/commit.svg" })
+          .on_click((_e, cx) => this.commit(cx, false)))
+        .child(button(t, "g-amend", "Amend", { variant: "ghost" })
+          .tooltip("Amend the last commit (with this message, or keep its message)").on_click((_e, cx) => this.commit(cx, true))));
 
     const rows = this.turnRows(t, s);
     if (s.staged.length) {
-      rows.push(this.section("staged", "STAGED", s.staged.length, t, [this.icon("g-unstage-all", "mods/workspace-chrome/minus.svg", "Unstage all", (cx) => this.unstage(s.staged.map((f) => f.path), cx), t)]));
+      rows.push(this.section("staged", "Staged", s.staged.length, t, [this.icon("g-unstage-all", "mods/workspace-chrome/minus.svg", "Unstage all", (cx) => this.unstage(s.staged.map((f) => f.path), cx), t)]));
       if (this.sections.staged) for (const f of s.staged) rows.push(this.fileRow(f, `st-${f.path}`, t, (e, cx) => this.openDiff(f, "", cx, e.click_count < 2), [
         this.icon(`st-open-${f.path}`, "mods/ide-explorer/icons/open-file.svg", "Open file", () => openInEditor({ path: `${s.top}/${f.path}`, on: p.on, rel: f.path }), t),
         this.icon(`st-un-${f.path}`, "mods/workspace-chrome/minus.svg", "Unstage", (cx) => this.unstage([f.path], cx), t),
       ]));
     }
-    rows.push(this.section("changes", "CHANGES", s.changes.length, t, s.changes.length ? [this.icon("g-stage-all", "mods/workspace-chrome/plus.svg", "Stage all", (cx) => this.stage(s.changes.map((f) => f.path), cx), t)] : []));
+    rows.push(this.section("changes", "Changes", s.changes.length, t, s.changes.length ? [this.icon("g-stage-all", "mods/workspace-chrome/plus.svg", "Stage all", (cx) => this.stage(s.changes.map((f) => f.path), cx), t)] : []));
     if (this.sections.changes) {
       for (const f of s.changes) rows.push(this.fileRow(f, `ch-${f.path}`, t, (e, cx) => this.openDiff(f, "", cx, e.click_count < 2), [
         this.icon(`ch-open-${f.path}`, "mods/ide-explorer/icons/open-file.svg", "Open file", () => openInEditor({ path: `${s.top}/${f.path}`, on: p.on, rel: f.path }), t),
         !f.conflict && !(p.on && f.fresh) && this.icon(`ch-dis-${f.path}`, "mods/ide-explorer/icons/discard.svg", "Discard changes", () => this.discard(f), t),
         this.icon(`ch-st-${f.path}`, "mods/workspace-chrome/plus.svg", "Stage", (cx) => this.stage([f.path], cx), t),
       ].filter(Boolean)));
-      if (!s.changes.length) rows.push(div().pl(26).py(4).text_size(11.5).text_color(t.dim).child("Working tree clean"));
+      if (!s.changes.length) rows.push(h_flex().mx(UI.inset).pl(30).h(UI.h.row).gap(6).items_center().text_size(12).text_color(t.dim).child(svg("mods/ide-explorer/icons/check.svg").size(12).text_color(t.ansi2)).child("Working tree clean"));
     }
     // Compare: nothing runs until asked; results open as an editor tab.
-    rows.push(this.section("compare", "COMPARE", null, t));
+    rows.push(this.section("compare", "Compare", null, t));
     if (this.sections.compare) {
-      const action = (id, icon, label, hint, run) => h_flex().id(id).h(26).flex_none().pl(26).pr(8).gap(7).items_center().cursor_pointer().hover((x) => x.bg(t.hover))
+      const action = (id, icon, label, hint, run) => listRow(t, id, { indent: 14 }).gap(8)
         .tooltip(hint).on_click((_e, cx) => run(cx))
         .child(svg(icon).size(13).flex_none().text_color(t.accent))
         .child(div().flex_1().min_w(0).truncate().text_size(12).child(label));
@@ -403,12 +402,12 @@ export default class Git extends View {
       rows.push(action("g-log", "mods/ide-explorer/icons/history.svg", "Open full history", "Every commit, filterable, in an editor tab",
         () => openInEditor({ kind: "changes", path: s.top, on: p.on, root: s.top, ref: "log:" })));
     }
-    rows.push(this.section("history", "HISTORY", null, t, [
+    rows.push(this.section("history", "History", null, t, [
       this.icon("g-log-tab", "mods/ide-explorer/icons/history.svg", "Open full history in a tab", () => openInEditor({ kind: "changes", path: s.top, on: p.on, root: s.top, ref: "log:" }), t),
     ]));
     if (this.sections.history) {
       for (const c of this.commits) {
-        rows.push(h_flex().id(`c-${c.sha}`).h(36).flex_none().pl(10).pr(8).gap(6).items_center().cursor_pointer().hover((x) => x.bg(t.hover))
+        rows.push(listRow(t, `c-${c.sha}`, { h: UI.h.row2, indent: 6 }).gap(8)
           .tooltip(`${c.short} · ${c.author} · ${c.when}${c.refs ? `\n${c.refs}` : ""}\nClick: open the commit in a tab · right-click: copy hash`)
           .on_click(() => openInEditor({ kind: "changes", path: s.top, on: p.on, root: s.top, ref: `commit:${c.sha}` }))
           .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(c.sha); notify({ title: "Copied commit hash", body: c.short, timeout: 1500 }); })
@@ -416,15 +415,15 @@ export default class Git extends View {
           .child(v_flex().flex_1().min_w(0)
             .child(h_flex().gap(6).min_w(0)
               .child(div().flex_1().min_w(0).truncate().text_size(12).child(c.subject))
-              .when(Boolean(c.refs), (e) => e.child(div().flex_none().max_w(110).truncate().px(4).rounded(3).bg(t.accent + "26").text_size(10).text_color(t.accent).child(c.refs.replace(/HEAD -> /, "")))))
+              .when(Boolean(c.refs), (e) => e.child(chip(t, c.refs.replace(/HEAD -> /, "")).max_w(110))))
             .child(div().truncate().text_size(10.5).text_color(t.dim).child(`${c.short} · ${c.author} · ${c.when}`))));
       }
-      if (!this.commits.length) rows.push(div().pl(26).py(4).text_size(11.5).text_color(t.dim).child(this.historyLoaded ? (s.hasHead ? "No history" : "No commits yet") : "Loading…"));
+      if (!this.commits.length) rows.push(div().mx(UI.inset).pl(30).py(4).text_size(12).text_color(t.dim).child(this.historyLoaded ? (s.hasHead ? "No history" : "No commits yet") : "Loading…"));
     }
 
     return v_flex().id("ide-git").size_full().min_h(0).bg(t.chrome).text_color(t.foreground).text_size(12.5)
       .child(head).child(pickers).when(Boolean(syncBar), (e) => e.child(syncBar)).child(commitBox)
-      .when(Boolean(this.note || this.error), (e) => e.child(div().px(12).pb(6).text_size(11).text_color(t.ansi1).child(this.note || this.error)))
-      .child(v_flex().id("g-list").flex_1().min_h(0).overflow_y_scrollbar().pb(10).border_t(1).border_color(t.border).children(rows));
+      .when(Boolean(this.note || this.error), (e) => e.child(div().mx(UI.pad).mb(8).px(10).py(6).rounded(UI.radius.md).bg(tint(t.ansi1, 0.08)).text_size(11.5).text_color(t.ansi1).child(this.note || this.error)))
+      .child(v_flex().id("g-list").flex_1().min_h(0).overflow_y_scrollbar().pt(2).pb(12).border_t(1).border_color(hairline(t)).children(rows));
   }
 }

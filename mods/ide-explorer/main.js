@@ -4,7 +4,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, VirtualListScrollHandle, Scrollbar } from "gpui-base";
 import { exec, watchFolder, theme, shared, setShared, openOverlay, pickFolder, checking, run, notify, nextCommand } from "herdr";
-import { ACTIVE, activeSpace, project, ensureProject, setRoot, openInEditor, fileTint, relTo } from "./common.js";
+import { ACTIVE, activeSpace, project, ensureProject, setRoot, openInEditor, fileTint, relTo, UI, panelHeader, iconButton, button } from "./common.js";
 
 const PER_FOLDER = 1000, TOTAL = 8000;
 const HIDDEN = new Set([".git", ".DS_Store"]);
@@ -265,18 +265,19 @@ export default class Explorer extends View {
   row(item, t) {
     const color = item.ignored ? t.dim : item.mark === "U" || item.mark === "A" ? t.ansi2 : item.mark === "D" || item.mark === "!" ? t.ansi1 : item.mark ? t.blocked : null;
     const selected = !item.dir && item.abs === this.activeKey, cursor = this.keyboard && item.path === this.cursor;
-    return h_flex().id(`f-${item.path}`).h(24).w_full().flex_none().pl(6 + item.depth * 14).pr(8).gap(5).items_center().cursor_pointer()
-      .when(selected, (e) => e.bg(t.selected)).when(!selected, (e) => e.hover((s) => s.bg(t.hover)))
-      .when(cursor, (e) => e.border_1().border_color(t.accent))
-      .drag_paths([item.abs], { on: this.on })
-      .child(item.dir ? svg(`mods/files/chevron-${item.open ? "down" : "right"}.svg`).size(11).flex_none().text_color(t.dim) : div().w(11).flex_none())
-      .child(item.dir
-        ? svg("mods/files/folder.svg").size(14).flex_none().text_color(color ?? t.muted)
-        : div().w(14).flex_none().flex().justify_center().child(div().size(7).rounded(2).bg(item.ignored ? t.dim : fileTint(item.name, t))))
-      .child(div().flex_1().min_w(0).truncate().text_color(color ?? t.foreground).child(item.name))
-      .when(item.loading, (e) => e.child(svg("mods/workspace-chrome/spinner.svg").size(10).spin(900).text_color(t.dim)))
-      .when(Boolean(item.mark) && !item.dir, (e) => e.child(div().w(12).flex_none().text_size(10.5).text_color(color).child(item.mark)))
-      .when(Boolean(item.mark) && item.dir, (e) => e.child(div().size(6).flex_none().rounded(3).bg(color)));
+    return h_flex().id(`f-${item.path}`).h(26).w_full().flex_none().px(UI.inset).items_center()
+      .child(h_flex().h(24).flex_1().min_w(0).pl(6 + item.depth * 14).pr(6).gap(5).items_center().rounded(UI.radius.md).cursor_pointer()
+        .when(selected, (e) => e.bg(t.selected)).when(!selected, (e) => e.hover((s) => s.bg(t.hover)))
+        .when(cursor, (e) => e.border_1().border_color(t.accent))
+        .drag_paths([item.abs], { on: this.on })
+        .child(item.dir ? svg(`mods/files/chevron-${item.open ? "down" : "right"}.svg`).size(10).flex_none().text_color(t.dim) : div().w(10).flex_none())
+        .child(item.dir
+          ? svg("mods/files/folder.svg").size(14).flex_none().text_color(color ?? t.muted)
+          : div().w(14).flex_none().flex().justify_center().child(div().size(7).rounded(2).bg(item.ignored ? t.dim : fileTint(item.name, t))))
+        .child(div().flex_1().min_w(0).truncate().text_size(12.5).when(selected || item.dir, (e) => e.font_medium()).text_color(color ?? t.foreground).child(item.name))
+        .when(item.loading, (e) => e.child(svg("mods/workspace-chrome/spinner.svg").size(10).spin(900).text_color(t.dim)))
+        .when(Boolean(item.mark) && !item.dir, (e) => e.child(div().w(12).flex_none().text_size(10.5).font_semibold().text_color(color).child(item.mark)))
+        .when(Boolean(item.mark) && item.dir, (e) => e.child(div().size(6).flex_none().rounded(3).bg(color))));
   }
 
   // Click: folders toggle, files open as a preview; a second click within 400ms keeps it.
@@ -310,8 +311,7 @@ export default class Explorer extends View {
   }
 
   tool(id, tip, icon, action, t) {
-    return div().id(id).p(4).rounded(5).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
-      .on_click((_e, cx) => action(cx)).child(svg(icon).size(13));
+    return iconButton(t, id, icon, tip, { iconSize: 14 }).on_click((_e, cx) => action(cx));
   }
 
   render(cx) {
@@ -325,28 +325,27 @@ export default class Explorer extends View {
       if (index >= 0) { this.scroll.scroll_to_item(index, "center"); this.scrollTo = null; }
       else if (--this.scrollTries <= 0) this.scrollTo = null;
     }
-    const listHeight = Math.max(0, (this.size?.height ?? 600) - 60 - (this.limited ? 30 : 0));
+    const listHeight = Math.max(0, (this.size?.height ?? 600) - 66 - (this.limited ? 30 : 0));
     return v_flex().id("ide-explorer").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
-      .on_size_change((size, cx) => { if (!this.size || Math.abs(size.height - this.size.height) > 1) { this.size = size; cx.notify(); } }).size_full().min_h(0).bg(t.chrome).text_color(t.foreground).text_size(12.8)
-      .child(h_flex().h(34).flex_none().pl(14).pr(8).gap(2).items_center()
-        .child(div().flex_1().text_size(11).font_semibold().text_color(t.muted).child("EXPLORER"))
-        .child(this.tool("ex-new-file", "New file", "mods/ide-explorer/icons/file-plus.svg", () => this.dialog("file"), t))
-        .child(this.tool("ex-new-folder", "New folder", "mods/ide-explorer/icons/folder-plus.svg", () => this.dialog("folder"), t))
-        .child(this.tool("ex-refresh", "Refresh", "mods/ide-explorer/icons/refresh.svg", (cx) => { this.loading = false; this.refresh(cx); }, t))
-        .child(this.tool("ex-collapse", "Collapse folders", "mods/ide-explorer/icons/collapse.svg", (cx) => this.collapseAll(cx), t)))
-      .child(h_flex().id("ex-project").h(26).flex_none().px(10).gap(6).items_center().cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_size_change((size, cx) => { if (!this.size || Math.abs(size.height - this.size.height) > 1) { this.size = size; cx.notify(); } }).size_full().min_h(0).bg(t.chrome).text_color(t.foreground).text_size(12.5)
+      .child(panelHeader(t, "Explorer", { id: "ex-head", actions: [
+        this.tool("ex-new-file", "New file", "mods/ide-explorer/icons/file-plus.svg", () => this.dialog("file"), t),
+        this.tool("ex-new-folder", "New folder", "mods/ide-explorer/icons/folder-plus.svg", () => this.dialog("folder"), t),
+        this.tool("ex-refresh", "Refresh", "mods/ide-explorer/icons/refresh.svg", (cx) => { this.loading = false; this.refresh(cx); }, t),
+        this.tool("ex-collapse", "Collapse folders", "mods/ide-explorer/icons/collapse.svg", (cx) => this.collapseAll(cx), t)] }))
+      .child(h_flex().id("ex-project").h(UI.h.section).flex_none().mx(UI.inset).mb(2).pl(6).pr(4).gap(6).items_center().rounded(UI.radius.md).cursor_pointer().hover((s) => s.bg(t.hover))
         .tooltip(p ? `${p.path}\nThe project folder is fixed: it doesn't follow cd.` : "Choose a folder")
         .on_click((_e, cx) => { if (p) { this.rootClosed = !this.rootClosed; cx.notify(); } else this.openFolder(cx); })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (this.root) this.menu("", true); })
-        .child(svg(`mods/files/chevron-${this.rootClosed ? "right" : "down"}.svg`).size(11).flex_none().text_color(t.dim))
-        .child(div().flex_1().min_w(0).truncate().text_size(11.5).font_semibold().child((p?.name ?? "No folder").toUpperCase()))
-        .child(div().id("ex-open-folder").p(3).rounded(4).text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground)).tooltip("Open another folder as this space's project")
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { cx.stop_propagation(); this.openFolder(cx); }).child(svg("mods/ide-explorer/icons/folder-open.svg").size(12)))
+        .child(svg(`mods/files/chevron-${this.rootClosed ? "right" : "down"}.svg`).size(10).flex_none().text_color(t.dim))
+        .child(div().flex_1().min_w(0).truncate().text_size(UI.text.sm).font_semibold().text_color(t.muted).child(p?.name ?? "No folder"))
+        .child(iconButton(t, "ex-open-folder", "mods/ide-explorer/icons/folder-open.svg", "Open another folder as this space's project", { size: 22, iconSize: 12 })
+          .on_click((_e, cx) => { cx.stop_propagation(); this.openFolder(cx); }))
         .when(Boolean(p?.on), (e) => e.child(div().text_size(10.5).text_color(t.accent).child(p.on))))
       .child(div().id("ex-tree").relative().w_full().h(listHeight).flex_none()
         .on_mouse_down("right", () => { if (this.root && Date.now() - (this.itemMenuAt ?? 0) > 80) this.menu("", true); })
         .when(items.length > 0, (e) => e
-          .child(v_virtual_list("ex-list", items.length, 24, (i) => items[i]?.path ?? String(i),
+          .child(v_virtual_list("ex-list", items.length, 26, (i) => items[i]?.path ?? String(i),
             (range) => items.slice(range.start, range.end).map((item) => this.row(item, t)))
             .track_scroll(this.scroll).size_full()
             .on_item_click((key, cx) => {
@@ -362,7 +361,7 @@ export default class Explorer extends View {
           .child(Scrollbar.vertical("ex-list").absolute().inset_0()))
         .when(!p, (e) => e.child(v_flex().p(14).gap(10).text_color(t.dim)
           .child(div().child("This space has no project folder yet."))
-          .child(div().id("ex-pick").h(28).px(12).flex().items_center().justify_center().rounded(6).bg(t.solid).text_color(t.solid_foreground).cursor_pointer().on_click((_e, cx) => this.openFolder(cx)).child("Open Folder…"))))
+          .child(button(t, "ex-pick", "Open Folder…", { variant: "primary" }).on_click((_e, cx) => this.openFolder(cx)))))
         .when(Boolean(p) && (Boolean(this.error) || !this.entries.get("")?.length), (e) => e.child(div().p(12).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading…" : "Empty folder"))))
         .when(Boolean(this.limited), (e) => e.child(div().p(10).text_size(11).text_color(t.dim).child("Some entries are hidden (1,000 per folder, 8,000 in all)"))));
   }

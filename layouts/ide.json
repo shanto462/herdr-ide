@@ -119,7 +119,7 @@
               "id": "tabs",
               "type": "block",
               "size": {
-                "px": 34
+                "px": 38
               },
               "content": {
                 "mod": "ide-tabs"
@@ -172,7 +172,7 @@
       "id": "status",
       "type": "block",
       "size": {
-        "px": 34
+        "px": 32
       },
       "content": {
         "mod": "ide-status"

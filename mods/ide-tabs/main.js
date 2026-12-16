@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { spaces, panes, agents, run, openOverlay, theme, window, layout, settings, exec, hc, notify, shared, setShared, setWindowTitle, setBadge, checking, nextCommand, pickFolder } from "herdr";
 import { SHORTCUTS, SAVED, USAGE, ACCOUNT_LABEL } from "./config.js";
-import { project, activeSpace, relTo, languageName, fileTint, closeTab, sh, setRoot, OPEN, ACTIVE, FILETABS, DIRTY, GOTO, RECENT, TURNS, paper, isGlass } from "./common.js";
+import { project, activeSpace, relTo, languageName, fileTint, closeTab, sh, setRoot, OPEN, ACTIVE, FILETABS, DIRTY, GOTO, RECENT, TURNS, paper, isGlass, hairline, alpha } from "./common.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -339,21 +339,23 @@ export default class Tabs extends View {
   render() {
     const t = theme(), glass = isGlass(t);
     const space = spaces().find(p => p.active);
-    // Glass: tabs are floating pills; solid themes: a flat strip with an accent top line.
-    const shape = (el) => glass ? el.h(26).rounded_full().border_1().border_color("#00000000") : el.h_full();
-    const lit = (el) => glass ? el.bg(t.raised).border_color(t.border).shadow_sm().text_color(t.foreground) : el.bg(paper(t)).border_t_2().border_color(t.accent).text_color(t.foreground);
+    // Tabs are rounded pills on every theme: glass ones fully round, solid ones softly rounded.
+    // The shown tab is lifted (paper fill, hairline edge, small shadow); the rest stay flat.
+    const shape = (el) => el.h(28).border_1().border_color("#00000000").map((x) => glass ? x.rounded_full() : x.rounded(8));
+    const lit = (el) => glass ? el.bg(t.raised).border_color(t.border).shadow_sm().text_color(t.foreground)
+      : el.bg(paper(t)).border_color(hairline(t)).shadow_xs().text_color(t.foreground);
     const homeTab = space ? this.homeOf(space) : null;
     const shown = (space?.tabs ?? []).filter((c) => c.id !== homeTab);
     const homeActive = Boolean(homeTab && space.tabs.find((c) => c.id === homeTab)?.active);
     const stop = (_e, cx) => cx.stop_propagation();
-    const icon = (id, path, tip, action, on = false) => div().id(id).size(24).flex_none().flex().items_center().justify_center().rounded(5)
+    const icon = (id, path, tip, action, on = false) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(7)
       .text_color(on ? t.foreground : t.dim).when(on, el => el.bg(t.selected)).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
       .on_mouse_down("left", stop).on_click(action).child(svg(path).size(13));
     const reg = shared(FILETABS) ?? {}, dirty = shared(DIRTY) ?? {};
     const fileOf = (tabId) => Object.entries(reg).find(([, e]) => e.tab === tabId) ?? null;
     const fileItem = (c, i, [uid, e]) => {
       const name = e.path.split("/").pop(), isDirty = Boolean(dirty[uid]), hovered = this.hoverTab === c.id;
-      return h_flex().id(`tab-${c.id}`).pl(10).pr(5).gap(6).items_center().flex_none().text_size(12.3).map(shape)
+      return h_flex().id(`tab-${c.id}`).pl(10).pr(5).gap(7).items_center().flex_none().text_size(12.5).map(shape)
         .when(c.active, lit)
         .when(!c.active, el => el.text_color(t.muted).hover(s => s.bg(t.hover)))
         .tooltip(e.path)
@@ -369,7 +371,7 @@ export default class Tabs extends View {
         .child(e.kind === "changes" ? svg(pageIcon(e.ref)).size(12).flex_none().text_color(t.accent)
           : e.kind === "diff" ? svg("mods/workspace-chrome/git-compare.svg").size(12).flex_none().text_color(t.blocked) : div().size(8).flex_none().rounded(2).bg(fileTint(name, t)))
         .child(div().max_w(200).truncate().when(Boolean(e.preview), el => el.italic()).child(c.name))
-        .child(div().id(`close-${c.id}`).size(16).flex_none().flex().items_center().justify_center().rounded(4).hover(s => s.bg(t.raised))
+        .child(div().id(`close-${c.id}`).size(18).flex_none().flex().items_center().justify_center().rounded(5).hover(s => s.bg(alpha(t.foreground, 0.08)))
           .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); this.closeFile(c, uid, e, isDirty); })
           .child(isDirty && !hovered ? div().size(7).rounded(4).bg(c.active ? t.foreground : t.muted) : (c.active || hovered) ? svg("mods/pane/close.svg").size(10).text_color(t.dim) : div()));
     };
@@ -378,7 +380,7 @@ export default class Tabs extends View {
       if (file) return fileItem(c, i, file);
       const program = panes().find(p => p.tab === c.id && p.program?.agent)?.program ?? panes().find(p => p.tab === c.id)?.program;
       const name = /^tb\d+$/.test(c.name) ? program?.name ?? "Terminal" : c.name;
-      return h_flex().id(`tab-${c.id}`).pl(10).pr(5).gap(6).items_center().flex_none().text_size(12.3).map(shape)
+      return h_flex().id(`tab-${c.id}`).pl(10).pr(5).gap(7).items_center().flex_none().text_size(12.5).map(shape)
         .on_hover((h, cx) => { const next = h ? c.id : this.hoverTab === c.id ? null : this.hoverTab; if (next !== this.hoverTab) { this.hoverTab = next; cx.notify(); } })
         .when(c.active, lit)
         .when(!c.active, el => el.text_color(t.muted).hover(s => s.bg(t.hover)))
@@ -394,27 +396,27 @@ export default class Tabs extends View {
         .child(div().max_w(160).truncate().child(c.zoomed ? `${name} Z` : name))
         .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
-        .child(div().id(`close-${c.id}`).size(16).flex_none().flex().items_center().justify_center().rounded(4).hover(s => s.bg(t.raised))
+        .child(div().id(`close-${c.id}`).size(18).flex_none().flex().items_center().justify_center().rounded(5).hover(s => s.bg(alpha(t.foreground, 0.08)))
           .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); })
           .child(c.active || this.hoverTab === c.id ? svg("mods/pane/close.svg").size(10).text_color(t.dim) : div()));
     };
-        const textButton = (id, label, on, action) => h_flex().id(id).h(24).px(7).gap(5).flex_none().items_center().rounded(5)
-      .text_size(11.8).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
+    const textButton = (id, label, on, action) => h_flex().id(id).h(26).px(9).gap(5).flex_none().items_center().rounded(7)
+      .text_size(11.8).font_medium().bg(on ? t.selected : alpha(t.muted, 0.06)).text_color(on ? t.foreground : t.muted)
       .hover(s => s.bg(t.hover)).on_mouse_down("left", stop).on_click(action).child(label);
     const p = project();
-    return h_flex().size_full().min_w(0).pr(6).gap(2).items_center().when(!glass, (e) => e.bg(t.chrome).border_b(1).border_color(t.border))
+    return h_flex().size_full().min_w(0).pl(4).pr(6).gap(4).items_center().when(!glass, (e) => e.bg(t.chrome).border_b(1).border_color(hairline(t)))
       .on_mouse_up("left", () => { this.pressed = null; })
-      .when(Boolean(homeTab), (el) => el.child(div().id("tab-home").w(34).flex_none().flex().items_center().justify_center().map(shape).when(glass, (e) => e.ml(4))
+      .when(Boolean(homeTab), (el) => el.child(div().id("tab-home").w(32).flex_none().flex().items_center().justify_center().map(shape)
         .when(homeActive, lit)
         .when(!homeActive, (e) => e.text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)))
         .tooltip("Home").on_mouse_down("left", stop).on_click(() => run("tab.select", { id: homeTab }))
         .child(svg("mods/ide-explorer/icons/home.svg").size(14))))
-      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().when(glass, (e) => e.gap(3).px(3)).overflow_x_scrollbar().children(shown.map(item))
-        .child(div().id("tab-new").size(24).ml(4).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).px(2).overflow_x_scrollbar().children(shown.map(item))
+        .child(div().id("tab-new").size(26).ml(4).flex_none().flex().items_center().justify_center().rounded(7).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
           .tooltip(p ? `New terminal in ${p.name}` : "New terminal").on_mouse_down("left", stop)
           .on_click(() => run("tab.new", p && !p.on ? { space: space?.id, folder: p.path } : {}))
           .child(svg("mods/workspace-chrome/plus.svg").size(13)))
-        .child(div().id("tab-new-menu").size(24).flex_none().flex().items_center().justify_center().rounded(5).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
+        .child(div().id("tab-new-menu").size(26).flex_none().flex().items_center().justify_center().rounded(7).text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
           .tooltip("New terminal or agent…").on_mouse_down("left", stop).on_click(() => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))
           .child(svg("mods/files/chevron-down.svg").size(11))))
       .children(SAVED.filter(folder => !spaces().some(p => p.folder === folder)).map(folder =>
@@ -422,7 +424,7 @@ export default class Tabs extends View {
       .when(Boolean(space) && !space.machine, el => el.children(SHORTCUTS.map(({ name, label, command }) =>
         textButton(`go-${name}`, h_flex().gap(6).items_center().child(this.starting === name ? "Starting…" : label).when(Boolean(this.meter(name, t)), el => el.child(this.meter(name, t))), shown.some(c => c.active && c.name === name), (_e, cx) => this.goTo(name, command, cx))
           .when(Boolean(this.usageText(name)), el => el.tooltip(this.usageText(name))))))
-      .child(div().w(1).h(16).mx(4).bg(t.border))
+      .child(div().w(1).h(16).mx(4).bg(hairline(t)))
       .child(icon("split-r", "mods/pane/split-right.svg", "Split right", () => run("pane.split", { direction: "right" })))
       .child(icon("split-d", "mods/pane/split-down.svg", "Split down", () => run("pane.split", { direction: "down" })));
   }

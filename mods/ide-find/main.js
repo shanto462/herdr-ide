@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme, checking, nextCommand, shared, readTextFile, writeTextFile, notify } from "herdr";
-import { project, openInEditor, fileTint, FILETABS, DIRTY } from "./common.js";
+import { project, openInEditor, fileTint, FILETABS, DIRTY, UI, panelHeader, button, countBadge, field as fieldFrame, tint, hairline } from "./common.js";
 
 const MAX_FILES = 300, MAX_MATCHES = 2000;
 
@@ -15,7 +15,7 @@ export default class Find extends View {
     this.include = InputState.new({ placeholder: "files to include, e.g. src/**/*.ts" });
     this.input.on("submit", (_e, cx) => this.search(cx));
     this.include.on("submit", (_e, cx) => this.search(cx));
-    this.replaceInput = InputState.new({ placeholder: "Replace (in every matching file)" });
+    this.replaceInput = InputState.new({ placeholder: "Replace in every matching file" });
     // Searches as you type, a moment after the last key.
     this.input.on("change", (_e, cx) => { this.typedAt = Date.now(); this.dirty = true; });
     if (checking()) return;
@@ -120,9 +120,9 @@ export default class Find extends View {
   toggle(key, cx) { this[key] = !this[key]; this.search(cx); }
 
   flag(id, label, on, key, tip, t) {
-    return div().id(id).h(20).px(4).flex().items_center().rounded(4).cursor_pointer().text_size(11).font_semibold().tooltip(tip)
-      .bg(on ? t.accent + "33" : t.chrome).text_color(on ? t.foreground : t.dim).border_1().border_color(on ? t.accent : t.chrome)
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.toggle(key, cx)).child(label);
+    return div().id(id).h(22).min_w(24).px(5).flex().flex_none().items_center().justify_center().rounded(UI.radius.sm + 1).cursor_pointer().text_size(11).font_semibold().tooltip(tip)
+      .when(on, (e) => e.bg(tint(t.accent, 0.18))).text_color(on ? t.accent : t.dim)
+      .hover((s) => s.bg(on ? tint(t.accent, 0.26) : t.hover).text_color(on ? t.accent : t.foreground)).on_click((_e, cx) => this.toggle(key, cx)).child(label);
   }
 
   // The match line with the found text highlighted.
@@ -136,45 +136,42 @@ export default class Find extends View {
     const lead = start > 24 ? "…" + text.slice(start - 20, start) : text.slice(0, start);
     return h_flex().min_w(0).flex_1().overflow_hidden().whitespace_nowrap()
       .child(div().flex_none().text_color(t.muted).child(lead.trimStart()))
-      .child(div().flex_none().bg(t.blocked + "40").rounded(2).child(text.slice(start, start + len)))
+      .child(div().flex_none().bg(tint(t.blocked, 0.28)).rounded(2).child(text.slice(start, start + len)))
       .child(div().min_w(0).truncate().text_color(t.muted).child(text.slice(start + len)));
   }
 
   render() {
     const t = theme();
-    const field = (state, id) => div().id(id).h(28).px(8).flex().items_center().rounded(5).border_1().border_color(t.input).bg(t.background).cursor_text()
-      .child(Input.new(state).flex_1().h_full().text_size(12.5).text_color(t.foreground));
+    const box = (state, id, icon, flags = []) => fieldFrame(t, id, { icon, h: UI.h.input }).pr(flags.length ? 5 : 10).gap(4)
+      .child(Input.new(state).flex_1().min_w(0).h_full().text_size(12.5).text_color(t.foreground)).children(flags);
     return v_flex().id("ide-find").size_full().min_h(0).bg(t.chrome).text_color(t.foreground).text_size(12.5)
-      .child(h_flex().h(34).flex_none().px(14).items_center().child(div().text_size(11).font_semibold().text_color(t.muted).child("SEARCH")))
-      .child(v_flex().px(10).gap(6).flex_none()
-        .child(h_flex().gap(4).items_center()
-          .child(div().flex_1().child(field(this.input, "find-q")))
-          .child(this.flag("find-case", "Aa", this.caseSensitive, "caseSensitive", "Match case", t))
-          .child(this.flag("find-word", "ab", this.word, "word", "Whole word", t))
-          .child(this.flag("find-re", ".*", this.regex, "regex", "Regular expression", t)))
-        .child(h_flex().gap(4).items_center()
-          .child(div().flex_1().child(field(this.replaceInput, "find-replace")))
-          .child(div().id("find-replace-all").h(26).px(8).flex().items_center().rounded(5).cursor_pointer().text_size(11.5)
-            .bg(this.confirmReplace ? t.ansi1 : t.raised).text_color(this.confirmReplace ? t.background : t.foreground).hover((x) => x.opacity(0.85))
+      .child(panelHeader(t, "Search", { id: "find-head" }))
+      .child(v_flex().px(UI.pad).pb(8).gap(6).flex_none()
+        .child(box(this.input, "find-q", "mods/workspace-chrome/search.svg", [
+          this.flag("find-case", "Aa", this.caseSensitive, "caseSensitive", "Match case", t),
+          this.flag("find-word", "ab", this.word, "word", "Whole word", t),
+          this.flag("find-re", ".*", this.regex, "regex", "Regular expression", t)]))
+        .child(h_flex().gap(6).items_center()
+          .child(div().flex_1().min_w(0).child(box(this.replaceInput, "find-replace", "mods/ide-explorer/icons/refresh.svg")))
+          .child(button(t, "find-replace-all", this.replacing ? "Replacing…" : this.confirmReplace ? `Confirm: ${this.groups.length} files` : "Replace all", { variant: this.confirmReplace ? "danger" : "secondary", h: UI.h.input })
             .tooltip(this.on ? "Remote projects: not supported" : "Replace every match in the listed files (unsaved files are skipped)")
-            .on_click((_e, cx) => this.replaceAll(cx))
-            .child(this.replacing ? "Replacing…" : this.confirmReplace ? `Confirm: ${this.groups.length} files` : "Replace all")))
-        .child(field(this.include, "find-include"))
-        .child(div().h(18).text_size(11).text_color(t.dim).child(this.status ?? (this.total ? `${this.total}${this.total >= MAX_MATCHES ? "+" : ""} results in ${this.groups.length} files` : ""))))
-      .child(v_flex().id("find-results").flex_1().min_h(0).overflow_y_scrollbar().pb(10)
+            .on_click((_e, cx) => this.replaceAll(cx))))
+        .child(box(this.include, "find-include", "mods/files/folder.svg"))
+        .child(div().h(18).px(2).flex().items_center().text_size(UI.text.sm).text_color(t.dim).child(this.status ?? (this.total ? `${this.total}${this.total >= MAX_MATCHES ? "+" : ""} results in ${this.groups.length} files` : ""))))
+      .child(v_flex().id("find-results").flex_1().min_h(0).overflow_y_scrollbar().pb(10).border_t(1).border_color(hairline(t))
         .children(this.groups.flatMap((g) => {
           const name = g.file.split("/").pop(), dir = g.file.slice(0, -name.length).replace(/\/$/, ""), folded = this.folded.has(g.file);
-          const head = h_flex().id(`fg-${g.file}`).h(24).flex_none().px(8).gap(5).items_center().cursor_pointer().hover((s) => s.bg(t.hover))
+          const head = h_flex().id(`fg-${g.file}`).h(UI.h.row).flex_none().mx(UI.inset).mt(2).pl(6).pr(6).gap(6).items_center().rounded(UI.radius.md).cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => { folded ? this.folded.delete(g.file) : this.folded.add(g.file); cx.notify(); })
-            .child(svg(`mods/files/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none().text_color(t.dim))
+            .child(svg(`mods/files/chevron-${folded ? "right" : "down"}.svg`).size(10).flex_none().text_color(t.dim))
             .child(div().size(7).flex_none().rounded(2).bg(fileTint(name, t)))
-            .child(div().flex_none().max_w(180).truncate().child(name))
+            .child(div().flex_none().max_w(180).truncate().font_medium().child(name))
             .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(dir))
-            .child(div().px(5).rounded(8).bg(t.raised).text_size(10.5).text_color(t.muted).child(String(g.matches.length)));
+            .child(countBadge(t, g.matches.length));
           if (folded) return [head];
-          return [head, ...g.matches.map((m, i) => h_flex().id(`fm-${g.file}-${i}`).h(22).flex_none().pl(30).pr(8).gap(6).items_center().cursor_pointer().hover((s) => s.bg(t.hover))
+          return [head, ...g.matches.map((m, i) => h_flex().id(`fm-${g.file}-${i}`).h(22).flex_none().mx(UI.inset).pl(26).pr(6).gap(6).items_center().rounded(UI.radius.md).cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((e) => openInEditor({ path: `${this.root}/${g.file}`, on: this.on, rel: g.file, line: m.line, column: m.column, preview: e.click_count < 2 }))
-            .child(div().w(30).flex_none().text_right().text_size(10.5).text_color(t.dim).child(String(m.line)))
+            .child(div().w(28).flex_none().text_right().text_size(10.5).text_color(t.dim).child(String(m.line)))
             .child(this.preview(m, t)))];
         })));
   }

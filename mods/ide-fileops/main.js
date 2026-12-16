@@ -6,7 +6,7 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { props, closeOverlay, openOverlay, theme, exec, shared, setShared, notify, run, panes, spaces, terminals } from "herdr";
 import { parent, join, checkName, newFile, newFolder, move, copyInto, trash, discard } from "./ops.js";
-import { FS, openInEditor, setRoot } from "./common.js";
+import { FS, openInEditor, setRoot, UI, hairline, button, field, alpha } from "./common.js";
 
 const CLIP = "ide.files.clipboard";
 
@@ -164,16 +164,14 @@ export default class FileOps extends View {
     });
   }
 
-  button(id, text, primary, action) {
+  button(id, text, primary, action, danger = false) {
     const t = theme();
-    return h_flex().id(id).h(32).px(14).items_center().rounded(8).border_1().border_color(primary ? t.solid : t.input)
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground).text_size(12.5).cursor_pointer()
-      .hover((s) => s.opacity(0.88)).on_click(action).child(text);
+    return button(t, id, text, { variant: primary ? (danger ? "danger" : "primary") : "secondary" }).on_click(action);
   }
 
   form(title, body, confirm, action) {
     const t = theme();
-    return v_flex().id("fileops").track_focus(this.handle).w_full().min_h(0).p(18).gap(12).bg(t.popover).text_size(13).text_color(t.foreground)
+    return v_flex().id("fileops").track_focus(this.handle).w_full().min_h(0).p(18).gap(12).rounded(12).border_1().border_color(t.border).bg(t.popover).text_size(12.5).text_color(t.foreground)
       .on_key_down((e, cx) => {
         if (e.key === "escape") this.close();
         else if (e.key === "enter" && props().mode === "trash") this.remove(cx);
@@ -181,12 +179,12 @@ export default class FileOps extends View {
         else return;
         cx.stop_propagation();
       })
-      .child(div().text_size(15).font_semibold().child(title))
+      .child(div().text_size(13.5).font_semibold().child(title))
       .child(body)
       .when(Boolean(this.error), (el) => el.child(div().text_size(12).text_color(t.ansi1).child(this.error)))
-      .child(h_flex().gap(8).justify_end()
+      .child(h_flex().gap(8).pt(4).justify_end()
         .child(this.button("cancel", "Cancel", false, () => this.close()))
-        .child(this.button("ok", this.busy ? "Working…" : confirm, true, action)));
+        .child(this.button("ok", this.busy ? "Working…" : confirm, true, action, props().mode === "trash" || props().mode === "discard")));
   }
 
   render() {
@@ -197,13 +195,13 @@ export default class FileOps extends View {
       const title = p.action === "rename" ? `Rename ${name}` : p.action === "file" ? "New file" : "New folder";
       const where = p.action === "rename" ? null : (this.inside() || p.root.split("/").pop());
       return this.form(title, v_flex().gap(6)
-        .child(Input.new(this.input).h(36).px(10).rounded(9).border_1().border_color(t.accent).bg(t.background).text_size(12.8).text_color(t.foreground))
+        .child(field(t, "fo-name", { focused: true, h: 34 }).child(Input.new(this.input).flex_1().h_full().text_size(12.5).text_color(t.foreground)))
         .when(Boolean(where), (el) => el.child(div().text_size(11.5).text_color(t.dim).truncate().child(`In ${where}`))), p.action === "rename" ? "Rename" : "Create", (_e, cx) => this.submit(cx));
     }
-    return v_flex().id("fileops").track_focus(this.handle).w_full().p(5).bg(t.popover).text_size(12.8).text_color(t.foreground)
+    return v_flex().id("fileops").track_focus(this.handle).w_full().py(5).rounded(12).border_1().border_color(t.border).bg(t.popover).text_size(12.5).text_color(t.foreground)
       .children(this.items().map((item, i) => item === "-"
-        ? div().h(1).mx(4).my(4).flex_none().bg(t.border)
-        : h_flex().id(`op-${i}`).h(28).px(9).flex_none().items_center().rounded(6).cursor_pointer().text_color(item[2] ? t.ansi1 : t.foreground)
+        ? div().h(1).mx(UI.inset + 4).my(4).flex_none().bg(hairline(t))
+        : h_flex().id(`op-${i}`).h(28).mx(UI.inset).px(10).flex_none().items_center().rounded(UI.radius.md).cursor_pointer().text_color(item[2] ? t.ansi1 : t.foreground)
           .hover((s) => s.bg(t.selected)).on_click((_e, cx) => item[1](cx)).child(div().truncate().child(item[0]))));
   }
 }

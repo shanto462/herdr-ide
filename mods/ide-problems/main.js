@@ -4,7 +4,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, shared, setShared, checking } from "herdr";
-import { project, activeSpace, openInEditor, fileTint, sh } from "./common.js";
+import { project, activeSpace, openInEditor, fileTint, sh, UI, panelHeader, iconButton, countBadge, hairline, tint, emptyState } from "./common.js";
 
 const PROBLEMS = "ide.problems"; // { [spaceId]: { errors, warnings } }
 
@@ -92,30 +92,29 @@ export default class Problems extends View {
     for (const it of this.items) { if (!groups.has(it.file)) groups.set(it.file, []); groups.get(it.file).push(it); }
     const errors = this.items.filter((x) => x.severity === "error").length;
     return v_flex().id("ide-problems").size_full().min_h(0).bg(t.chrome).text_color(t.foreground).text_size(12.5)
-      .child(h_flex().h(34).flex_none().pl(14).pr(6).gap(6).items_center()
-        .child(div().flex_1().text_size(11).font_semibold().text_color(t.muted).child("PROBLEMS"))
-        .when(this.items.length > 0, (e) => e.child(div().text_size(11).text_color(errors ? t.ansi1 : t.blocked).child(`${errors} errors · ${this.items.length - errors} warnings`)))
-        .child(div().id("pr-run").p(4).rounded(5).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Run checks again")
-          .on_click((_e, cx) => this.run(cx)).child(svg("mods/ide-explorer/icons/refresh.svg").size(13).when(Boolean(this.running), (x) => x.spin(900)))))
-      .child(div().px(14).pb(6).text_size(11).text_color(t.dim).child(this.checkers.length ? `${this.checkers.map((c) => CHECKERS[c].label).join(" · ")} · re-runs after you save` : ""))
-      .child(v_flex().id("pr-list").flex_1().min_h(0).overflow_y_scrollbar().pb(10)
+      .child(panelHeader(t, "Problems", { id: "pr-head", actions: [
+        errors > 0 ? countBadge(t, errors, t.ansi1).tooltip(`${errors} errors`) : null,
+        this.items.length - errors > 0 ? countBadge(t, this.items.length - errors, t.blocked).tooltip(`${this.items.length - errors} warnings`).mr(4) : null,
+        iconButton(t, "pr-run", "mods/ide-explorer/icons/refresh.svg", "Run checks again", { iconSize: 14 }).on_click((_e, cx) => this.run(cx))] }))
+      .child(div().px(14).pb(6).text_size(UI.text.sm).text_color(t.dim).child(this.checkers.length ? `${this.checkers.map((c) => CHECKERS[c].label).join(" · ")} · re-runs after you save` : ""))
+      .child(v_flex().id("pr-list").flex_1().min_h(0).overflow_y_scrollbar().pb(10).border_t(1).border_color(hairline(t))
         .children([...groups.entries()].flatMap(([file, list]) => {
           const name = file.split("/").pop(), folded = this.folded.has(file);
-          const head = h_flex().id(`pg-${file}`).h(24).flex_none().px(8).gap(5).items_center().cursor_pointer().hover((s) => s.bg(t.hover))
+          const head = h_flex().id(`pg-${file}`).h(UI.h.row).flex_none().mx(UI.inset).mt(2).pl(6).pr(6).gap(6).items_center().rounded(UI.radius.md).cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => { folded ? this.folded.delete(file) : this.folded.add(file); cx.notify(); })
-            .child(svg(`mods/files/chevron-${folded ? "right" : "down"}.svg`).size(11).text_color(t.dim))
-            .child(div().size(7).rounded(2).bg(fileTint(name, t)))
-            .child(div().flex_none().max_w(170).truncate().child(name))
+            .child(svg(`mods/files/chevron-${folded ? "right" : "down"}.svg`).size(10).flex_none().text_color(t.dim))
+            .child(div().size(7).flex_none().rounded(2).bg(fileTint(name, t)))
+            .child(div().flex_none().max_w(170).truncate().font_medium().child(name))
             .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(file.slice(0, -name.length)))
-            .child(div().px(5).rounded(8).bg(t.raised).text_size(10.5).text_color(t.muted).child(String(list.length)));
+            .child(countBadge(t, list.length));
           if (folded) return [head];
-          return [head, ...list.map((it, i) => h_flex().id(`pi-${file}-${i}`).min_h(24).flex_none().pl(26).pr(8).py(3).gap(6).items_start().cursor_pointer().hover((s) => s.bg(t.hover))
+          return [head, ...list.map((it, i) => h_flex().id(`pi-${file}-${i}`).min_h(UI.h.row).flex_none().mx(UI.inset).pl(24).pr(8).py(4).gap(8).items_start().rounded(UI.radius.md).cursor_pointer().hover((s) => s.bg(t.hover))
             .tooltip(`${it.source} ${it.code}`.trim())
             .on_click(() => openInEditor({ path: it.file.startsWith("/") ? it.file : `${p.path}/${it.file}`, on: p.on, rel: it.file, line: it.line, column: it.column }))
             .child(div().size(7).mt(5).flex_none().rounded(4).bg(it.severity === "error" ? t.ansi1 : t.blocked))
-            .child(div().flex_1().min_w(0).child(it.message))
-            .child(div().flex_none().text_size(10.5).text_color(t.dim).child(`${it.line}:${it.column}`)))];
+            .child(div().flex_1().min_w(0).text_size(12).child(it.message))
+            .child(div().flex_none().mt(1).text_size(UI.text.xs).text_color(t.dim).child(`${it.line}:${it.column}`)))];
         }))
-        .when(!this.items.length, (e) => e.child(div().p(12).text_color(t.dim).child(this.status ?? (p ? "No problems found" : "No project folder")))));
+        .when(!this.items.length, (e) => e.child(this.status ? div().p(12).text_size(12).text_color(t.dim).child(this.status) : emptyState(t, { icon: "mods/ide-explorer/icons/check.svg", title: p ? "No problems found" : "No project folder" }))));
   }
 }
