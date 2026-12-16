@@ -13,7 +13,7 @@ MODS="ide-branches ide-changes ide-commands ide-home ide-outline ide-problems id
 
 rm -rf "$REPO/mods" "$REPO/layouts" "$REPO/themes"
 mkdir -p "$REPO/mods" "$REPO/layouts" "$REPO/themes"
-cp "$APP/themes/liquid-glass-light.json" "$APP/themes/liquid-glass-dark.json" "$REPO/themes/"
+cp "$APP/themes/liquid-glass-light.json" "$APP/themes/liquid-glass-dark.json" "$APP/themes/clear-light.json" "$REPO/themes/"
 for m in $MODS; do
   rsync -a --exclude '*.d.ts' --exclude 'jsconfig.json' --exclude '.DS_Store' --exclude '*.error' \
     "$APP/mods/$m/" "$REPO/mods/$m/"

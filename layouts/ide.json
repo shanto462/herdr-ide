@@ -20,7 +20,7 @@
       "id": "titlebar",
       "type": "block",
       "size": {
-        "px": 40
+        "px": 47
       },
       "window_drag": true,
       "content": {
@@ -96,11 +96,11 @@
               }
             }
           ],
-          "radius": 16,
           "border": {
             "width": 1,
             "color": "border"
           },
+          "radius": 16,
           "shadow": "lg"
         },
         {
@@ -154,19 +154,19 @@
               }
             }
           ],
-          "radius": 16,
           "border": {
             "width": 1,
             "color": "border"
           },
+          "radius": 16,
           "shadow": "lg"
         }
       ],
-      "gap": 8,
       "padding": [
         2,
         8
-      ]
+      ],
+      "gap": 8
     },
     {
       "id": "status",
@@ -183,6 +183,6 @@
     "light": "liquid-glass-light",
     "dark": "liquid-glass-dark"
   },
-  "window_blur": true,
-  "terminal_opacity": 0.4
+  "terminal_opacity": 0.9,
+  "window_blur": true
 }

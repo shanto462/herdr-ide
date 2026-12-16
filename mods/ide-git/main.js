@@ -4,12 +4,14 @@
 // editor tabs (ide-changes), never inside this panel. Every diff opens as a tab.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { exec, watchFolder, theme, shared, setShared, openOverlay, notify, checking, nextCommand } from "herdr";
+import { exec, watchFolder, theme, shared, setShared, openOverlay, notify, checking, nextCommand, spaces } from "herdr";
 import { SCM, TURNS, activeSpace, project, ensureProject, openInEditor, fileTint, sh } from "./common.js";
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
 const BASES = "ide.git.base"; // { [repo toplevel]: branch }
 const MAX = 1500;
+
+const keyOf = (p) => (p ? `${p.on ?? ""}|${p.path}` : null);
 
 const letter = (xy) => (xy === "??" ? "U" : xy.includes("U") || xy === "AA" || xy === "DD" ? "!" : xy.includes("D") ? "D" : xy.includes("A") ? "A" : xy.includes("R") ? "R" : "M");
 
@@ -51,7 +53,7 @@ export default class Git extends View {
     const space = activeSpace();
     if (space && !project(space)) { ensureProject(space); return; }
     const p = project();
-    const key = p ? `${p.on ?? ""}|${p.path}` : null;
+    const key = keyOf(p);
     if (key !== this.key) {
       this.key = key; this.p = p; this.top = null; this.state = null; this.historyLoaded = false; this.commits = []; this.commitFiles = {}; this.expanded = new Set(); this.error = null;
       this.watching?.cancel?.(); this.watching = null;
@@ -79,14 +81,16 @@ export default class Git extends View {
   }
 
   refresh(cx) {
-    if (!this.p || this.loading || this.busy) return;
+    if (!this.p) return;
+    if (this.loading || this.busy) { this.again = true; return; }
+    this.again = false;
     const key = this.key;
     this.loading = true;
     cx.spawn(async (cx) => {
       try {
         const top = await this.git(["rev-parse", "--show-toplevel"]);
         if (this.key !== key) return;
-        if (top.code !== 0) { this.state = { repo: false }; this.publish(); return; }
+        if (top.code !== 0) { this.state = { repo: false }; this.publish(key); return; }
         const s = { repo: true, top: top.stdout.trim() };
         this.top = s.top;
         const [status, head, branch, staged, unstaged] = await Promise.all([
@@ -122,11 +126,11 @@ export default class Git extends View {
         s.base = shared(BASES)?.[s.top] ?? null; // the last branch compared against, if any
         if (this.key !== key) return;
         this.state = s; this.error = null;
-        this.publish();
+        this.publish(key);
         this.watch(cx);
         if (this.sections.history) await this.loadHistory(key);
       } catch (e) { if (this.key === key) this.error = String(e.message ?? e); }
-      finally { this.loading = false; cx.notify(); }
+      finally { this.loading = false; if (this.again) this.refresh(cx); cx.notify(); }
     });
   }
 
@@ -154,12 +158,12 @@ export default class Git extends View {
     });
   }
 
-  publish() {
-    const space = activeSpace();
-    if (!space) return;
+  publish(key) {
     const s = this.state;
     const value = s?.repo ? { branch: s.branch, count: s.staged.length + s.changes.length, ahead: s.ahead, behind: s.behind, upstream: s.upstream, base: s.base, top: s.top } : null;
-    if (JSON.stringify(shared(SCM)?.[space.id] ?? null) !== JSON.stringify(value)) setShared(SCM, { ...(shared(SCM) ?? {}), [space.id]: value });
+    const all = shared(SCM) ?? {}, next = { ...all };
+    for (const sp of spaces()) if (keyOf(project(sp)) === key) next[sp.id] = value;
+    if (JSON.stringify(next) !== JSON.stringify(all)) setShared(SCM, next);
   }
 
   // ---------- actions ----------
@@ -176,7 +180,7 @@ export default class Git extends View {
         }
         after?.();
       } catch (e) { this.note = `${label} failed: ${String(e.message ?? e).split("\n").slice(-3).join(" ")}`; }
-      finally { this.busy = null; this.refresh(cx); cx.notify(); }
+      finally { this.busy = null; this.again = false; this.refresh(cx); cx.notify(); }
     });
   }
 
