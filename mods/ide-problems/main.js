@@ -4,7 +4,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, theme, shared, setShared, checking } from "herdr";
-import { project, activeSpace, openInEditor, fileTint, sh, UI, panelHeader, iconButton, countBadge, hairline, tint, emptyState } from "./common.js";
+import { project, activeSpace, openInEditor, fileTint, fileIcon, sh, UI, panelHeader, iconButton, countBadge, hairline, tint, emptyState } from "./common.js";
 
 const PROBLEMS = "ide.problems"; // { [spaceId]: { errors, warnings } }
 
@@ -103,7 +103,7 @@ export default class Problems extends View {
           const head = h_flex().id(`pg-${file}`).h(UI.h.row).flex_none().mx(UI.inset).mt(2).pl(6).pr(6).gap(6).items_center().rounded(UI.radius.md).cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => { folded ? this.folded.delete(file) : this.folded.add(file); cx.notify(); })
             .child(svg(`mods/files/chevron-${folded ? "right" : "down"}.svg`).size(10).flex_none().text_color(t.dim))
-            .child(div().size(7).flex_none().rounded(2).bg(fileTint(name, t)))
+            .child(fileIcon(name, t, { size: 14 }))
             .child(div().flex_none().max_w(170).truncate().font_medium().child(name))
             .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(file.slice(0, -name.length)))
             .child(countBadge(t, list.length));

@@ -5,7 +5,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, run, shared, setShared, agents, openOverlay, settings } from "herdr";
-import { activeSpace, project, openInEditor, RECENT, TURNS, SCM, FIND_FOCUS, paper, UI, alpha, tint, hairline, kbd, countBadge, fileTint } from "./common.js";
+import { activeSpace, project, openInEditor, RECENT, TURNS, SCM, FIND_FOCUS, paper, UI, alpha, tint, hairline, kbd, countBadge, fileTint, fileIcon } from "./common.js";
 
 const view = (child) => { run("layout.select", { stack: "sidebar", child }); run("layout.show", { id: "sidebar" }); };
 
@@ -79,7 +79,7 @@ export default class Home extends View {
         .child(this.card("Recent files", recent.length ? recent.map((r) => {
           const rel = r.rel ?? r.path.split("/").pop(), name = rel.split("/").pop(), dir = rel.slice(0, -name.length).replace(/\/$/, "");
           return this.row(`h-r-${r.path}`, h_flex().gap(8).items_center().min_w(0)
-            .child(div().size(7).flex_none().rounded(2).bg(fileTint(name, t)))
+            .child(fileIcon(name, t, { size: 14 }))
             .child(div().flex_none().font_medium().child(name))
             .when(Boolean(dir), (x) => x.child(div().min_w(0).truncate().text_size(UI.text.sm).text_color(t.dim).child(dir))), "", () => openInEditor({ path: r.path, on: r.on, rel: r.rel }), t);
         }) : [div().px(8).py(6).text_size(12).text_color(t.dim).child("Files you open show up here.")], t)));

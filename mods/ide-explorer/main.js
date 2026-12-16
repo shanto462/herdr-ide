@@ -4,7 +4,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, VirtualListScrollHandle, Scrollbar } from "gpui-base";
 import { exec, watchFolder, theme, shared, setShared, openOverlay, pickFolder, checking, run, notify, nextCommand } from "herdr";
-import { ACTIVE, activeSpace, project, ensureProject, setRoot, openInEditor, fileTint, relTo, UI, panelHeader, iconButton, button } from "./common.js";
+import { ACTIVE, activeSpace, project, ensureProject, setRoot, openInEditor, fileTint, relTo, fileIcon, hairline, alpha, UI, panelHeader, iconButton, button } from "./common.js";
 
 const PER_FOLDER = 1000, TOTAL = 8000;
 const HIDDEN = new Set([".git", ".DS_Store"]);
@@ -265,15 +265,23 @@ export default class Explorer extends View {
   row(item, t) {
     const color = item.ignored ? t.dim : item.mark === "U" || item.mark === "A" ? t.ansi2 : item.mark === "D" || item.mark === "!" ? t.ansi1 : item.mark ? t.blocked : null;
     const selected = !item.dir && item.abs === this.activeKey, cursor = this.keyboard && item.path === this.cursor;
-    return h_flex().id(`f-${item.path}`).h(26).w_full().flex_none().px(UI.inset).items_center()
+    // Indent guides: one hairline per level, under each ancestor's chevron; the selected file's
+    // own branch is drawn stronger so you can see where it sits.
+    const activeRel = this.activeKey && this.root ? relTo(this.root, this.activeKey) : null;
+    const guides = [];
+    for (let d = 0; d < item.depth; d++) {
+      const anc = item.path.split("/").slice(0, d + 1).join("/");
+      const lit = Boolean(activeRel && activeRel.startsWith(anc + "/"));
+      guides.push(div().absolute().top(0).bottom(0).left(UI.inset + 6 + d * 14 + 4).w(1).bg(lit ? alpha(t.muted, 0.45) : hairline(t)));
+    }
+    return h_flex().id(`f-${item.path}`).relative().h(26).w_full().flex_none().px(UI.inset).items_center()
+      .children(guides)
       .child(h_flex().h(24).flex_1().min_w(0).pl(6 + item.depth * 14).pr(6).gap(5).items_center().rounded(UI.radius.md).cursor_pointer()
         .when(selected, (e) => e.bg(t.selected)).when(!selected, (e) => e.hover((s) => s.bg(t.hover)))
         .when(cursor, (e) => e.border_1().border_color(t.accent))
         .drag_paths([item.abs], { on: this.on })
         .child(item.dir ? svg(`mods/files/chevron-${item.open ? "down" : "right"}.svg`).size(10).flex_none().text_color(t.dim) : div().w(10).flex_none())
-        .child(item.dir
-          ? svg("mods/files/folder.svg").size(14).flex_none().text_color(color ?? t.muted)
-          : div().w(14).flex_none().flex().justify_center().child(div().size(7).rounded(2).bg(item.ignored ? t.dim : fileTint(item.name, t))))
+        .child(div().w(16).flex_none().flex().items_center().justify_center().child(fileIcon(item.name, t, { dir: item.dir, open: item.open, muted: item.ignored })))
         .child(div().flex_1().min_w(0).truncate().text_size(12.5).when(selected || item.dir, (e) => e.font_medium()).text_color(color ?? t.foreground).child(item.name))
         .when(item.loading, (e) => e.child(svg("mods/workspace-chrome/spinner.svg").size(10).spin(900).text_color(t.dim)))
         .when(Boolean(item.mark) && !item.dir, (e) => e.child(div().w(12).flex_none().text_size(10.5).font_semibold().text_color(color).child(item.mark)))

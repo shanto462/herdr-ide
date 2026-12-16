@@ -2,7 +2,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { spaces, panes, agents, run, openOverlay, theme, window, layout, settings, exec, hc, notify, shared, setShared, setWindowTitle, setBadge, checking, nextCommand, pickFolder } from "herdr";
 import { SHORTCUTS, SAVED, USAGE, ACCOUNT_LABEL } from "./config.js";
-import { project, activeSpace, relTo, languageName, fileTint, closeTab, sh, setRoot, OPEN, ACTIVE, FILETABS, DIRTY, GOTO, RECENT, TURNS, paper, isGlass, hairline, alpha } from "./common.js";
+import { project, activeSpace, relTo, languageName, fileTint, fileIcon, closeTab, sh, setRoot, OPEN, ACTIVE, FILETABS, DIRTY, GOTO, RECENT, TURNS, paper, isGlass, hairline, alpha } from "./common.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -369,7 +369,7 @@ export default class Tabs extends View {
         .on_mouse_down("middle", () => this.closeFile(c, uid, e, isDirty))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "ide-editor-menu", kind: "popup", width: 240, height: e.kind === "changes" ? 170 : isDirty ? 440 : 384, props: { uid, tab: c.id, space: space.id, path: e.path, on: e.on, kind: e.kind, rel: e.rel ?? relTo(project()?.path, e.path), root: e.root, dirty: isDirty } }); })
         .child(e.kind === "changes" ? svg(pageIcon(e.ref)).size(12).flex_none().text_color(t.accent)
-          : e.kind === "diff" ? svg("mods/workspace-chrome/git-compare.svg").size(12).flex_none().text_color(t.blocked) : div().size(8).flex_none().rounded(2).bg(fileTint(name, t)))
+          : e.kind === "diff" ? svg("mods/workspace-chrome/git-compare.svg").size(12).flex_none().text_color(t.blocked) : fileIcon(name, t, { size: 14 }))
         .child(div().max_w(200).truncate().when(Boolean(e.preview), el => el.italic()).child(c.name))
         .child(div().id(`close-${c.id}`).size(18).flex_none().flex().items_center().justify_center().rounded(5).hover(s => s.bg(alpha(t.foreground, 0.08)))
           .on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); this.closeFile(c, uid, e, isDirty); })

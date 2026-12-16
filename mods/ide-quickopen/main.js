@@ -5,7 +5,7 @@ import { props, closeOverlay } from "herdr";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, theme, run, shared, setShared } from "herdr";
 import { makeEntry, search } from "./score.js";
-import { project, activeSpace, openInEditor, RECENT, ACTIVE, GOTO, UI, hairline, kbd } from "./common.js";
+import { project, activeSpace, openInEditor, RECENT, ACTIVE, GOTO, UI, hairline, kbd, fileIcon } from "./common.js";
 
 const VISIBLE = 14, LIMIT = 200;
 const close = () => (props()?.overlay ? closeOverlay(props().overlay) : run("mod.open", { name: "ide-quickopen" }));
@@ -94,7 +94,7 @@ export default class Search extends View {
     return h_flex().id(`find-${entry.path}`).h(32).flex_none().mx(UI.inset).px(10).gap(9).items_center().rounded(UI.radius.md).cursor_pointer()
       .when(index === this.at, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.open(entry, cx))
-      .child(svg("mods/files/file.svg").size(14).flex_none().text_color(t.muted))
+      .child(fileIcon(entry.name, t, { size: 15 }))
       .child(div().flex_none().max_w(300).truncate().font_medium().child(entry.name))
       .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(dir));
   }
