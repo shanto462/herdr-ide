@@ -77,7 +77,7 @@ export default class Tabs extends View {
   warn(usage) {
     const warned = { ...(shared("trio.usageWarned") ?? {}) };
     let changed = false;
-    for (const [name, limits] of Object.entries(usage)) for (const [label, w] of [["5-hour", limits.hour], ["weekly", limits.week]]) {
+    for (const [name, limits] of Object.entries(usage)) if (SHORTCUTS.some((s) => s.name === name)) for (const [label, w] of [["5-hour", limits.hour], ["weekly", limits.week]]) {
       if (!w || w.left > WARN_AT) continue;
       const id = `${name}:${label}:${w.key}`;
       if (warned[id]) continue;

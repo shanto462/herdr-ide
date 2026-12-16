@@ -17,7 +17,7 @@ A Zed-style IDE layout for [Herdr](https://herdr.dev): one tab strip for termina
   - Fetch, pull and push.
   - Every diff opens as a tab; the panel never computes comparisons on its own.
 - **Git pages in editor tabs:**
-  - **Compare:** your working tree (uncommitted and untracked included) or any branch against a base branch. Pick both sides in the tab, swap them, and see the commits plus every file's diff on one page.
+  - **Compare:** your working tree (uncommitted and untracked included) or any branch against a base branch. Pick both sides in the tab, swap them, and see every file's diff on one page. The changed-files list comes first (name and folder); click a file, or step with the ▲/▼ file buttons, to bring its diff to the top. The commits follow the file list.
   - **Commit:** click a commit anywhere to open its message, author, parents and full diff.
   - **History:** the whole log, filterable, or one file's history (right-click a file → File history).
   - **Hunk staging:** stage, unstage or discard single hunks, with an Unstaged/Staged switch on each file's diff.
@@ -71,7 +71,11 @@ Then add the `layout:ide` section from [`keys.json`](keys.json) to your `~/.conf
 
 ## Liquid glass
 
-The layout blurs the desktop behind the window (`window_blur`) and floats the sidebar and editor as rounded glass panels. The look comes from two translucent themes, `liquid-glass-light` and `liquid-glass-dark`, which follow the system appearance. Any other theme picked in Settings > Look still works; solid themes simply turn the panels opaque. To make terminals fully solid, set `terminal_opacity` to `1` in `layouts/ide.json`.
+The layout blurs the desktop behind the window (`window_blur`) and floats the sidebar and editor as rounded glass panels. The look comes from two translucent themes, `liquid-glass-light` and `liquid-glass-dark`, which follow the system appearance. Any other theme picked in Settings > Look still works; solid themes simply turn the panels opaque. Terminals are 90% opaque (`terminal_opacity` in `layouts/ide.json`; `1` makes them solid): more glass than that lets the wallpaper decide how readable the text is.
+
+## Readable light themes
+
+Every text colour in `liquid-glass-light` and `clear-light` meets WCAG 2.2 AA against the panels it sits on: body text at least 7:1, ANSI colours (all but the two "white" slots), dim text, status and accent colours at least 4.5:1, idle marks 3:1. Glass is measured over a mid-dark wallpaper, the worst case. `clear-light` is a solid white theme after GitHub Primer's light high-contrast palette. For text programs draw in their own fixed colours (faint greys), set `"minimum_contrast": 3` in `~/.config/herdr-app/settings.json`: text below 3:1 is drawn near-black. Claude Code: pick the ANSI light theme in `/theme` so it uses the terminal's palette.
 
 ## Notes
 

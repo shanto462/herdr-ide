@@ -4,7 +4,7 @@
 //   commit:<sha>             one commit: message, author, and every file's diff
 //   log: / log:<path>        history (of one file), filterable; a click opens the commit
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, v_virtual_list, VirtualListScrollHandle, Scrollbar, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, v_virtual_list, VirtualListScrollHandle, ScrollHandle, Scrollbar, InputState, Input } from "gpui-base";
 import { props, theme, exec, shared, setShared, openOverlay, notify, settings, checking, run } from "herdr";
 import { openInEditor, fileTint, paper, FILETABS } from "./common.js";
 
@@ -62,7 +62,7 @@ export default class Changes extends View {
     this.uid = p.uid; this.on = p.on ?? null; this.cwd = p.path; this.ref = p.ref || "log:";
     this.files = []; this.commits = []; this.meta = {}; this.folded = new Set(); this.cache = null;
     this.showCommits = true; this.filter = "";
-    this.scroll = VirtualListScrollHandle.new();
+    this.scroll = VirtualListScrollHandle.new(); this.side = ScrollHandle.new(); this.current = null;
     this.input = InputState.new({ placeholder: "Filter by message, author or hash…" });
     this.input.on("change", (_e, cx) => { this.filter = this.input.value().trim().toLowerCase(); cx.notify(); });
     this.pickAt = shared(PICK)?.at;
@@ -118,7 +118,7 @@ export default class Changes extends View {
         const m = this.mode();
         const got = m === "compare" ? await this.loadCompare() : m === "commit" ? await this.loadCommit() : await this.loadLog();
         if (gen !== this.gen) return;
-        this.files = got.files; this.commits = got.commits; this.meta = got.meta; this.cache = null;
+        this.files = got.files; this.commits = got.commits; this.meta = got.meta; this.cache = null; this.current = null;
         // Fold what would drown the page: lockfiles, huge files, and everything past the row budget.
         this.folded = new Set();
         let budget = MAX_ROWS;
@@ -199,10 +199,36 @@ export default class Changes extends View {
   }
 
   jump(i, cx) {
+    if (i < 0 || i >= this.files.length) return;
     if (this.folded.has(i)) { this.folded.delete(i); this.cache = null; }
-    const at = this.items().findIndex((x) => x.key === `f${i}`);
-    if (at >= 0) this.scroll.scroll_to_item(at);
+    const items = this.items(), at = items.findIndex((x) => x.key === `f${i}`);
+    // scroll_to_item brings a row to the NEAR edge: going down, that is the bottom, which
+    // left the file's header at the foot of the view under the previous file. Rows are
+    // ROW high, so aim one screen further down to land the header at the top.
+    if (at >= 0) {
+      const rows = Math.max(1, Math.floor((this.scroll.viewport_size()?.height ?? 0) / ROW));
+      this.scroll.scroll_to_item(at < this.topRow() ? at : Math.min(items.length - 1, at + rows - 1));
+    }
+    this.current = i;
+    this.side.scroll_to_item(i + 1); // child 0 is the FILES CHANGED header
     cx.notify();
+  }
+
+  // The first row fully on screen at the top of the diff.
+  topRow() { return Math.floor(((this.scroll.offset()?.y ?? 0) + ROW - 1) / ROW); }
+
+  // The file whose rows are at the top of the diff now.
+  fileAtTop() {
+    const items = this.items();
+    for (let k = Math.min(this.topRow(), items.length - 1); k >= 0; k--) if (items[k].type === "file") return items[k].i;
+    return 0;
+  }
+
+  // Previous / next changed file, from wherever the diff is scrolled to.
+  step(d, cx) {
+    if (!this.files.length) return;
+    const here = this.fileAtTop();
+    this.jump(Math.max(0, Math.min(this.files.length - 1, here + d)), cx);
   }
 
   row(it, t) {
@@ -240,6 +266,15 @@ export default class Changes extends View {
       .child(svg(path).size(13).when(path.endsWith("refresh.svg") && Boolean(this.loading), (x) => x.spin(900)));
   }
 
+  stepper(t) {
+    const n = this.files.length;
+    if (n < 2) return null;
+    return h_flex().gap(2).flex_none().items_center().text_size(11.5)
+      .child(this.icon("ch-prev", "mods/ide-explorer/icons/chevron-up.svg", "Previous changed file", (cx) => this.step(-1, cx), t))
+      .child(div().min_w(44).text_center().text_color(t.muted).child(this.current === null ? `${n} files` : `${this.current + 1} / ${n}`))
+      .child(this.icon("ch-next", "mods/ide-explorer/icons/chevron-down.svg", "Next changed file", (cx) => this.step(1, cx), t));
+  }
+
   stats(t) {
     const add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
     return h_flex().gap(8).flex_none().items_center().text_size(11.5)
@@ -264,6 +299,7 @@ export default class Changes extends View {
         .child(div().flex_1())
         .when(Boolean(base) && meta.ahead !== undefined, (e) => e.child(div().text_size(11.5).text_color(t.dim).child(`${meta.ahead} commit${meta.ahead === 1 ? "" : "s"} ahead · ${meta.behind} behind`)))
         .when(this.files.length > 0, (e) => e.child(this.stats(t)))
+        .child(this.stepper(t))
         .child(refresh);
     }
     if (m === "commit") {
@@ -283,7 +319,8 @@ export default class Changes extends View {
             .tooltip(meta.parents.length > 1 ? `Parent ${i + 1}${i === 0 ? " (this diff compares against it)" : ""}` : "Parent commit").on_click(() => this.openCommit({ sha })).child(`parent ${sha.slice(0, 7)}`)))
           .when(Boolean(meta.refs), (e) => e.child(div().px(5).rounded(4).bg(t.accent + "26").text_color(t.accent).child(meta.refs)))
           .child(div().flex_1())
-          .child(this.stats(t))));
+          .child(this.stats(t))
+          .child(this.stepper(t))));
     }
     const path = this.ref.slice(4), rel = path && this.top && path.startsWith(this.top + "/") ? path.slice(this.top.length + 1) : path;
     return bar
@@ -312,10 +349,14 @@ export default class Changes extends View {
     const files = this.files.map((f, i) => {
       const name = f.path.split("/").pop();
       const single = m === "commit" ? `commit:${this.meta.sha}` : m === "compare" && !head && base ? `base:${base}` : null;
+      const dir = f.path.slice(0, -name.length).replace(/\/$/, "");
       return h_flex().id(`cf-${i}`).h(26).flex_none().pl(10).pr(4).gap(6).items_center().cursor_pointer().hover((s) => s.bg(t.hover))
+        .when(i === this.current, (e) => e.bg(t.selected))
         .tooltip(f.path).on_click((_e, cx) => this.jump(i, cx))
         .child(div().w(10).flex_none().text_size(11).font_semibold().text_color(t[MARK[f.mark] ?? "dim"]).child(f.mark))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).child(name))
+        .child(h_flex().flex_1().min_w(0).gap(6).items_baseline()
+          .child(div().flex_none().max_w(180).truncate().text_size(12).child(name))
+          .when(Boolean(dir), (e) => e.child(div().flex_1().min_w(0).truncate().text_size(10.5).text_color(t.dim).child(dir))))
         .child(div().flex_none().text_size(10.5).text_color(t.ansi2).child(`+${f.add}`))
         .child(div().flex_none().text_size(10.5).text_color(t.ansi1).child(`−${f.del}`))
         .when(Boolean(single), (e) => e.child(this.icon(`cfd-${i}`, "mods/workspace-chrome/git-compare.svg", "Open this file's diff in its own tab (hunk actions)",
@@ -328,12 +369,12 @@ export default class Changes extends View {
       .child(svg(`mods/files/chevron-${open ? "down" : "right"}.svg`).size(10).text_color(t.dim))
       .child(div().flex_1().text_size(11).font_semibold().text_color(t.muted).child(title))
       .child(div().px(5).rounded(8).bg(t.raised).text_size(10.5).text_color(t.muted).child(String(count)));
-    return v_flex().id("ch-side").w(290).flex_none().h_full().min_h(0).overflow_y_scrollbar().border_r(1).border_color(t.border).pb(10)
+    return v_flex().id("ch-side").w(320).flex_none().h_full().min_h(0).overflow_y_scrollbar().track_scroll(this.side).border_r(1).border_color(t.border).pb(10)
+      .child(section("ch-files", "FILES CHANGED", this.files.length, true, () => {}))
+      .children(files)
       .when(m === "compare" && this.commits.length > 0, (e) => e
         .child(section("ch-commits", "COMMITS", this.commits.length, this.showCommits, (_e, cx) => { this.showCommits = !this.showCommits; cx.notify(); }))
-        .when(this.showCommits, (x) => x.children(this.commits.slice(0, 300).map((c, i) => this.commitRow(c, `cc-${i}`, t, true).on_click(() => this.openCommit(c))))))
-      .child(section("ch-files", "FILES CHANGED", this.files.length, true, () => {}))
-      .children(files);
+        .when(this.showCommits, (x) => x.children(this.commits.slice(0, 300).map((c, i) => this.commitRow(c, `cc-${i}`, t, true).on_click(() => this.openCommit(c))))));
   }
 
   render() {
