@@ -14,8 +14,9 @@ A Zed-style IDE layout for [Herdr](https://herdr.dev): one tab strip for termina
   - PDFs as pages, re-rendered on change (nice for LaTeX), and Quick Look for Office files.
 - **Git panel:**
   - Stage, unstage, discard, commit and amend.
-  - Fetch, pull and push.
+  - Fetch, pull and push. A bar under the branch shows ↓ Pull / ↑ Push / ⇅ Sync / Publish when the branch is behind, ahead or unpublished. The ⋯ button (also the status bar's ⇅ and the command palette) offers Sync (pull --rebase, then push), Pull fast-forward / rebase / merge, Push, Force push with lease (asks twice) and Fetch.
   - Every diff opens as a tab; the panel never computes comparisons on its own.
+- **Diff views:** every diff tab and Git page has Inline / Side by side and Changes / Full file switches (one setting for all of them, also in the command palette). Side by side keeps both sides on screen and clips lines past the visible width; Full file shows the whole file, and hunk buttons give way to file-level staging there.
 - **Git pages in editor tabs:**
   - **Compare:** your working tree (uncommitted and untracked included) or any branch against a base branch. Pick both sides in the tab, swap them, and see every file's diff on one page. The changed-files list comes first (name and folder); click a file, or step with the ▲/▼ file buttons, to bring its diff to the top. The commits follow the file list.
   - **Commit:** click a commit anywhere to open its message, author, parents and full diff.

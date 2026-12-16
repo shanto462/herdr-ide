@@ -2,21 +2,11 @@
 // type. Herdr's palette is one entry away ("Herdr commands…").
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, openOverlay, theme, run, exec, shared, setShared, notify, pickFolder, focused, panes } from "herdr";
-import { activeSpace, project, setRoot, openInEditor, editorCommand, closeTab, ACTIVE, REVEAL, FIND_FOCUS } from "./common.js";
+import { props, closeOverlay, openOverlay, theme, run, exec, shared, setShared, pickFolder, focused, panes } from "herdr";
+import { activeSpace, project, setRoot, openInEditor, editorCommand, closeTab, ACTIVE, REVEAL, FIND_FOCUS, diffView, setDiffView } from "./common.js";
 
 const view = (child) => () => { run("layout.select", { stack: "sidebar", child }); run("layout.show", { id: "sidebar" }); };
 const popup = (mod, width, height, p) => () => openOverlay({ mod, kind: "popup", width, height, props: p });
-
-// Git commands run at the project's repo top and report with a toast.
-async function git(label, args) {
-  const p = project();
-  if (!p) return;
-  const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: p.path, on: p.on });
-  if (top.code !== 0) { notify({ title: `${label}: not a git repository`, level: "warning" }); return; }
-  const r = await exec("git", args, { cwd: top.stdout.trim(), on: p.on, timeout: 120000 });
-  notify(r.code === 0 ? { title: `${label} done`, level: "success", timeout: 2000 } : { title: `${label} failed`, body: (r.stderr || r.stdout).trim().split("\n").slice(-3).join("\n"), level: "error" });
-}
 
 function commands() {
   const space = activeSpace(), p = project(), a = space ? shared(ACTIVE)?.[space.id] : null;
@@ -49,9 +39,16 @@ function commands() {
     ["Git: history", "", () => openInEditor({ kind: "changes", path: p.path, on: p.on, root: p.path, ref: "log:" }), !p],
     ["Git: file history", "", () => openInEditor({ kind: "changes", path: p?.path ?? file.path, on: file.on, root: p?.path, ref: `log:${file.path}` }), !file],
     ["Git: switch worktree…", "", popup("ide-worktrees", 520, 460)],
-    ["Git: fetch", "", () => git("Fetch", ["fetch", "--all", "--prune"])],
-    ["Git: pull (fast-forward)", "", () => git("Pull", ["pull", "--ff-only"])],
-    ["Git: push", "", () => git("Push", ["push"])],
+    ["Git: pull, push and fetch options…", "", popup("ide-sync", 340, 400)],
+    ["Git: sync (pull --rebase, then push)", "", () => run("ide-git.sync")],
+    ["Git: pull (fast-forward)", "", () => run("ide-git.pull")],
+    ["Git: pull (rebase)", "", () => run("ide-git.pull-rebase")],
+    ["Git: pull (merge)", "", () => run("ide-git.pull-merge")],
+    ["Git: push", "", () => run("ide-git.push")],
+    ["Git: force push (with lease)…", "", popup("ide-sync", 340, 400)],
+    ["Git: fetch", "", () => run("ide-git.fetch")],
+    ["Diff: inline / side by side", "", () => setDiffView({ split: !diffView().split })],
+    ["Diff: changes only / full file", "", () => setDiffView({ full: !diffView().full })],
     ["New terminal in project", "", () => run("tab.new", p && !p.on ? { space: space?.id, folder: p.path } : {})],
     ["Split right", "⌘D", () => run("pane.split", { direction: "right" })],
     ["Split down", "⌘⇧D", () => run("pane.split", { direction: "down" })],
