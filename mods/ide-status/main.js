@@ -74,7 +74,7 @@ export default class Status extends View {
     const badge = (n, color) => div().h(15).min_w(15).px(4).flex().items_center().justify_center().rounded_full().bg(tint(color, 0.16)).text_size(9.5).font_semibold().text_color(color).child(String(n));
     // Glass: the status bar floats as a capsule inset from the window edges.
     return h_flex().id("ide-status").size_full().min_w(0).px(8).gap(2).items_center().text_size(11.5)
-      .when(isGlass(t), (e) => e.mx(8).my(4).px(8).rounded_full().bg(t.raised).border_1().border_color(t.border).shadow_sm())
+      .when(isGlass(t), (e) => e.mx(8).my(4).px(8).rounded_full().bg(t.popover).border_1().border_color(t.border).shadow_sm())
       .children(VIEWS.map((v) => {
         const on = sidebar && !sidebar.hidden && sidebar.active === v.child;
         const probs = space ? shared("ide.problems")?.[space.id] : null;

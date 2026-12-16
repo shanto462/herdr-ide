@@ -82,6 +82,10 @@ The layout blurs the desktop behind the window (`window_blur`) and floats the si
 
 Every text colour in `liquid-glass-light` and `clear-light` meets WCAG 2.2 AA against the panels it sits on: body text at least 7:1, ANSI colours (all but the two "white" slots), dim text, status and accent colours at least 4.5:1, idle marks 3:1. Glass is measured over a mid-dark wallpaper, the worst case. `clear-light` is a solid white theme after GitHub Primer's light high-contrast palette. For text programs draw in their own fixed colours (faint greys), set `"minimum_contrast": 3` in `~/.config/herdr-app/settings.json`: text below 3:1 is drawn near-black. Claude Code: pick the ANSI light theme in `/theme` so it uses the terminal's palette.
 
+## Readable dark glass
+
+`liquid-glass-dark` keeps its panels 88% opaque and its popups 97%, so text holds up over a bright wallpaper too: body text at least 7:1, muted 6:1, dim, accent and ANSI text colours 4.5:1, measured over a mid-light blurred wallpaper (the worst case for dark glass). On glass themes the title bar and status bar capsules use the popup fill, so the desktop can't wash them out.
+
 ## Notes
 
 - Mods can't import each other, so every mod carries the same `common.js`.
