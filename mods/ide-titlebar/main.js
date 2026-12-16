@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, window, layout, settings, run, openOverlay, shared, agents, checking } from "herdr";
-import { project, activeSpace, findNode, SCM, ACTIVE, isGlass } from "./common.js";
+import { project, activeSpace, findNode, SCM, ACTIVE, isGlass, kbd, alpha, hairline } from "./common.js";
 
 // macOS draws its window buttons at fixed screen points (the layout's traffic_lights)
 // while this bar scales with zoom, so keep them centered in the bar at every zoom.
@@ -14,6 +14,8 @@ export default class Titlebar extends View {
     if (checking()) return;
     cx.timer.after(300, () => this.placeLights());
     cx.timer.every(1000, () => this.placeLights());
+    // Redraw when the window gains or loses focus (the bar dims and the window buttons get a backdrop).
+    cx.timer.every(250, (cx) => { const a = Boolean(window()?.active); if (a !== this.active) { this.active = a; cx.notify(); } });
   }
 
   placeLights() {
@@ -28,25 +30,34 @@ export default class Titlebar extends View {
     const t = theme(), w = window(), root = layout();
     const space = activeSpace(), p = project(), scm = space ? shared(SCM)?.[space.id] : null;
     const active = space ? shared(ACTIVE)?.[space.id] : null;
-    const stop = (_e, cx) => cx.stop_propagation(), glass = isGlass(t);
+    const stop = (_e, cx) => cx.stop_propagation(), glass = isGlass(t), inactive = Boolean(w && !w.active);
     // Glass: related controls sit together in one floating capsule, like macOS toolbars.
-    const group = (id, kids) => glass
+    // An unfocused window's controls fade back, as native title bars do.
+    const group = (id, kids) => (glass
       ? h_flex().id(id).h(32).px(3).gap(1).flex_none().items_center().rounded_full().bg(t.raised).border_1().border_color(t.border).shadow_sm().children(kids)
-      : h_flex().id(id).gap(2).flex_none().items_center().children(kids);
+      : h_flex().id(id).gap(2).flex_none().items_center().children(kids)).when(inactive, (e) => e.opacity(0.6));
     const lights = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen
       ? ((root?.traffic_lights?.[0] ?? 14) + BUTTON_SPAN) / (settings()?.zoom ?? 1) : 10;
-    const chip = (id, children, tip, action, strong = false) => h_flex().id(id).h(26).px(8).gap(6).flex_none().items_center().map((e) => glass ? e.rounded_full() : e.rounded(6)).cursor_pointer()
+    const chip = (id, children, tip, action, strong = false) => h_flex().id(id).h(28).px(9).gap(6).flex_none().items_center().map((e) => glass ? e.rounded_full() : e.rounded(7)).cursor_pointer()
       .text_color(strong ? t.foreground : t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
       .on_mouse_down("left", stop).on_click(action).children(children);
     const toggle = (id, icon, tip, nodeId) => {
       const node = findNode(root, nodeId), on = node && !node.hidden;
-      return div().id(id).size(26).flex_none().flex().items_center().justify_center().map((e) => glass ? e.rounded_full() : e.rounded(6)).cursor_pointer()
-        .text_color(on ? t.foreground : t.dim).hover((s) => s.bg(t.hover)).tooltip(tip)
+      return div().id(id).size(28).flex_none().flex().items_center().justify_center().map((e) => glass ? e.rounded_full() : e.rounded(7)).cursor_pointer()
+        .text_color(on ? t.foreground : t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
         .on_mouse_down("left", stop).on_click(() => run("layout.toggle", { id: nodeId })).child(svg(icon).size(15));
     };
     const all = agents();
     const working = all.filter((a) => a.status === "working").length, blocked = all.filter((a) => a.status === "blocked").length, done = all.filter((a) => a.status === "done").length;
-    return h_flex().id("ide-titlebar").size_full().min_w(0).pl(lights).pr(8).gap(2).items_center().text_size(12.8)
+    // macOS greys its window buttons in an unfocused window; on this grey bar they vanish. Sit them
+    // on a light capsule so they read in both states, as toolbar controls do on macOS 26.
+    const zoom = settings()?.zoom ?? 1, mac = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen;
+    const [lx, ly] = root?.traffic_lights ?? [14, 13];
+    const backdrop = mac ? div().absolute().left((lx - 7) / zoom).top((ly + BUTTON_H / 2 - 12) / zoom).w(66 / zoom).h(24 / zoom).rounded_full()
+      .bg(alpha(t.foreground, 0.14)) : null;
+    return h_flex().id("ide-titlebar").relative().size_full().min_w(0).pl(lights).pr(8).gap(2).items_center().text_size(12.8)
+      .when(Boolean(backdrop), (e) => e.child(backdrop))
+
       .child(group("tb-left-group", [
         chip("tb-project", [div().font_semibold().max_w(220).truncate().child(p?.name ?? space?.name ?? "No project"), svg("mods/files/chevron-down.svg").size(10).text_color(t.dim)],
         p ? `${p.path}\nSwitch space` : "Switch space", () => openOverlay({ mod: "ide-spaces", kind: "popup", width: 500, height: 470 }), true),
@@ -61,13 +72,13 @@ export default class Titlebar extends View {
         "Switch worktree (stays in this space)", () => openOverlay({ mod: "ide-worktrees", kind: "popup", width: 520, height: 460 })) : null,
       ].filter(Boolean)))
       .child(h_flex().flex_1().min_w(0).justify_center()
-        .child(h_flex().id("tb-cmd").w(420).max_w_full().h(glass ? 30 : 26).px(12).gap(8).items_center().border_1().border_color(t.border).cursor_pointer()
-          .map((e) => glass ? e.rounded_full().bg(t.raised).shadow_sm() : e.rounded(7).bg(t.background))
-          .text_color(t.dim).hover((s) => s.border_color(t.input))
+        .child(h_flex().id("tb-cmd").when(inactive, (e) => e.opacity(0.6)).w(460).max_w_full().h(30).pl(12).pr(6).gap(8).items_center().border_1().border_color(glass ? t.border : hairline(t)).cursor_pointer()
+          .map((e) => glass ? e.rounded_full().bg(t.raised).shadow_sm() : e.rounded(8).bg(alpha(t.background, 0.85)).shadow_xs())
+          .text_color(t.dim).hover((s) => s.border_color(t.input).text_color(t.muted))
           .on_mouse_down("left", stop).on_click(() => run("mod.open", { name: "ide-quickopen" }))
           .child(svg("mods/workspace-chrome/search.svg").size(13))
           .child(div().flex_1().min_w(0).truncate().text_size(12).child(active?.rel ? `${p?.name ?? ""} — ${active.rel}` : `Search ${p?.name ?? "files"}…`))
-          .child(div().text_size(11).child("⌘P"))))
+          .child(kbd(t, "⌘P"))))
       .child(group("tb-right-group", [
         working + blocked + done > 0 ? chip("tb-agents", [
         working ? h_flex().gap(4).items_center().child(svg("mods/workspace-chrome/spinner.svg").size(11).spin(900).text_color(t.working)).child(div().text_size(11.5).child(String(working))) : null,

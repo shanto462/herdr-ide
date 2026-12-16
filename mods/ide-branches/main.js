@@ -7,7 +7,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, theme, exec, shared, setShared, notify, checking } from "herdr";
-import { project, activeSpace, setRoot, openInEditor } from "./common.js";
+import { project, activeSpace, setRoot, openInEditor, UI, hairline, chip, alpha } from "./common.js";
 
 const BASES = "ide.git.base";
 const PICK = "ide.compare.pick"; // { uid, side, branch, at } → the Compare tab uid
@@ -108,7 +108,7 @@ export default class Branches extends View {
   render() {
     const t = theme(), items = this.items(), mode = props()?.mode ?? "switch", base = mode !== "switch";
     const currentBase = this.top ? shared(BASES)?.[this.top] : null;
-    return v_flex().id("ide-branches").track_focus(this.handle).size_full().min_h(0).p(8).gap(6).bg(t.popover).text_color(t.foreground).text_size(12.8)
+    return v_flex().id("ide-branches").track_focus(this.handle).size_full().min_h(0).py(4).rounded(12).border_1().border_color(t.border).bg(t.popover).text_color(t.foreground).text_size(12.8)
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.dismiss();
         if (e.key === "down") this.at = Math.min(items.length - 1, this.at + 1);
@@ -117,35 +117,35 @@ export default class Branches extends View {
         this.scroll.scroll_to_item(this.at);
         cx.stop_propagation(); cx.notify();
       })
-      .child(h_flex().h(34).flex_none().px(10).gap(8).items_center().rounded(7).border_1().border_color(t.accent).bg(t.background)
+      .child(h_flex().h(40).flex_none().px(14).gap(10).items_center().border_b_1().border_color(hairline(t))
         .child(svg(base ? "mods/workspace-chrome/git-compare.svg" : "mods/workspace-chrome/git-branch.svg").size(14).text_color(t.dim))
         .child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground))
         .child(div().id("br-close").size(22).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Close (Esc)").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => this.dismiss()).child(svg("mods/pane/close.svg").size(11))))
-      .when(Boolean(this.error), (e) => e.child(div().px(8).py(4).text_size(11.5).text_color(t.ansi1).child(this.error)))
-      .child(v_flex().id("br-list").h(400).flex_none().overflow_y_scrollbar().track_scroll(this.scroll)
+      .when(Boolean(this.error), (e) => e.child(div().px(16).py(6).text_size(11.5).text_color(t.ansi1).child(this.error)))
+      .child(v_flex().id("br-list").h(400).flex_none().py(6).overflow_y_scrollbar().track_scroll(this.scroll)
         .children(items.slice(0, 300).map((it, i) => {
-          if (it.type === "worktree") return h_flex().id("br-worktree").h(40).flex_none().px(10).gap(8).items_center().rounded(6).cursor_pointer()
+          if (it.type === "worktree") return h_flex().id("br-worktree").h(40).flex_none().mx(UI.inset).px(10).gap(8).items_center().rounded(UI.radius.md).cursor_pointer()
             .when(i === this.at, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.choose(it, cx))
             .child(div().w(10).flex_none())
             .child(v_flex().flex_1().min_w(0).child(div().child("Working tree")).child(div().text_size(10.5).text_color(t.dim).child("The current branch plus uncommitted and untracked files")));
-          if (it.type === "create") return h_flex().id("br-create").h(32).flex_none().px(10).gap(8).items_center().rounded(6).cursor_pointer()
+          if (it.type === "create") return h_flex().id("br-create").h(32).flex_none().mx(UI.inset).px(10).gap(8).items_center().rounded(UI.radius.md).cursor_pointer()
             .when(i === this.at, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.choose(it, cx))
             .child(svg("mods/workspace-chrome/plus.svg").size(13).text_color(t.accent)).child(div().child(`Create branch "${it.name}" from here`));
           const b = it.b;
-          return h_flex().id(`br-${b.name}`).h(40).flex_none().px(10).gap(8).items_center().rounded(6).cursor_pointer()
+          return h_flex().id(`br-${b.name}`).h(40).flex_none().mx(UI.inset).px(10).gap(8).items_center().rounded(UI.radius.md).cursor_pointer()
             .when(i === this.at, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.choose(it, cx))
             .child(div().w(10).flex_none().text_color(t.accent).child(b.current || (base && b.name === currentBase) ? "●" : ""))
             .child(v_flex().flex_1().min_w(0)
               .child(h_flex().gap(6).min_w(0)
-                .child(div().min_w(0).truncate().text_color(b.remote ? t.muted : t.foreground).child(b.name))
+                .child(div().min_w(0).truncate().font_medium().text_color(b.remote ? t.muted : t.foreground).child(b.name))
                 .when(Boolean(b.track), (e) => e.child(div().flex_none().text_size(10.5).text_color(t.blocked).child(b.track)))
-                .when(Boolean(b.worktree) && !b.current, (e) => e.child(div().flex_none().px(4).rounded(3).bg(t.raised).text_size(10).text_color(t.muted).child("worktree"))))
+                .when(Boolean(b.worktree) && !b.current, (e) => e.child(chip(t, "worktree", t.muted))))
               .child(div().truncate().text_size(10.5).text_color(t.dim).child(`${b.when} · ${b.subject}`)))
-            .when(!base && !b.current, (e) => e.child(div().id(`brc-${b.name}`).flex_none().px(6).py(2).rounded(4).text_size(10.5).text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground))
+            .when(!base && !b.current, (e) => e.child(div().id(`brc-${b.name}`).flex_none().px(7).py(2).rounded(5).text_size(10.5).text_color(t.dim).hover((s) => s.bg(t.raised).text_color(t.foreground))
               .tooltip("Compare the current branch against this one").on_mouse_down("left", (_e, cx) => cx.stop_propagation())
               .on_click((_e, cx) => { cx.stop_propagation(); this.compare(b); }).child("compare")));
         }))
-        .when(!items.length, (e) => e.child(div().p(10).text_color(t.dim).child(this.status ?? "No branches match"))))
-      .child(div().flex_none().px(6).text_size(10.5).text_color(t.dim).child(this.busy ? "Working…" : mode === "pick" ? "↵ use this branch" : base ? "↵ compare your working tree against it (opens a tab)" : "↵ switch · branches in another worktree open that worktree"));
+        .when(!items.length, (e) => e.child(div().px(16).py(10).text_color(t.dim).child(this.status ?? "No branches match"))))
+      .child(h_flex().h(28).flex_none().px(14).items_center().border_t_1().border_color(hairline(t)).text_size(UI.text.xs).text_color(t.dim).child(this.busy ? "Working…" : mode === "pick" ? "↵ use this branch" : base ? "↵ compare your working tree against it (opens a tab)" : "↵ switch · branches in another worktree open that worktree"));
   }
 }

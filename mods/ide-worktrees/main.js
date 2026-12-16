@@ -5,7 +5,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { props, closeOverlay, theme, exec, settings, notify, run, checking, home } from "herdr";
-import { project, activeSpace, setRoot } from "./common.js";
+import { project, activeSpace, setRoot, UI, hairline, chip, field } from "./common.js";
 
 export default class Worktrees extends View {
   init(_props, cx) {
@@ -110,33 +110,32 @@ export default class Worktrees extends View {
 
   render() {
     const t = theme();
-    return v_flex().id("ide-worktrees").track_focus(this.handle).size_full().min_h(0).p(8).gap(6).bg(t.popover).text_color(t.foreground).text_size(12.8)
+    return v_flex().id("ide-worktrees").track_focus(this.handle).size_full().min_h(0).py(4).rounded(12).border_1().border_color(t.border).bg(t.popover).text_color(t.foreground).text_size(12.8)
       .on_key_down((e, cx) => { if (e.key === "escape") { this.dismiss(); cx.stop_propagation(); } })
-      .child(h_flex().px(6).h(24).items_center().gap(6)
-        .child(div().flex_1().text_size(11).font_semibold().text_color(t.muted).child(`WORKTREES${this.repo ? ` · ${this.repo}` : ""}`))
+      .child(h_flex().px(14).h(38).flex_none().items_center().gap(6).border_b_1().border_color(hairline(t))
+        .child(div().flex_1().text_size(13.5).font_semibold().text_color(t.foreground).child(`Worktrees${this.repo ? ` · ${this.repo}` : ""}`))
         .child(div().text_size(10.5).text_color(t.dim).child("switching keeps this space"))
         .child(div().id("wt-close").size(22).flex_none().flex().items_center().justify_center().rounded(5).cursor_pointer().text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Close (Esc)").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => this.dismiss()).child(svg("mods/pane/close.svg").size(11))))
-      .child(v_flex().id("wt-list").h(320).flex_none().overflow_y_scrollbar()
+      .child(v_flex().id("wt-list").h(316).flex_none().py(6).overflow_y_scrollbar()
         .children(this.list.map((w) => {
           const current = w.path === this.top;
-          return h_flex().id(`wt-${w.path}`).h(44).flex_none().px(10).gap(8).items_center().rounded(6).cursor_pointer()
+          return h_flex().id(`wt-${w.path}`).h(44).flex_none().mx(UI.inset).px(10).gap(8).items_center().rounded(UI.radius.md).cursor_pointer()
             .when(current, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover)).on_click(() => this.pick(w))
             .child(svg("mods/ide-explorer/icons/worktree.svg").size(14).flex_none().text_color(current ? t.accent : t.muted))
             .child(v_flex().flex_1().min_w(0)
               .child(h_flex().gap(6).min_w(0)
                 .child(div().min_w(0).truncate().font_medium().child(w.branch ?? (w.detached ? `detached @ ${w.head}` : w.head)))
-                .when(w.main, (e) => e.child(div().flex_none().px(4).rounded(3).bg(t.raised).text_size(10).text_color(t.muted).child("main")))
+                .when(w.main, (e) => e.child(chip(t, "main", t.muted)))
                 .when(Boolean(w.dirty), (e) => e.child(div().flex_none().text_size(10.5).text_color(t.blocked).child(`${w.dirty} changed`)))
                 .when(Boolean(w.prunable), (e) => e.child(div().flex_none().text_size(10.5).text_color(t.ansi1).child("missing"))))
               .child(div().truncate().text_size(10.5).text_color(t.dim).child(w.path.replace(home(), "~"))))
             .child(this.small(`wtt-${w.path}`, "terminal", "Open a terminal tab here (this space)", () => this.terminal(w), t))
             .when(!w.main, (e) => e.child(this.small(`wtr-${w.path}`, this.confirm === w.path ? "confirm remove" : "remove", "Remove this worktree (git worktree remove)", (cx) => this.remove(w, cx), t, true)));
         }))
-        .when(!this.list.length, (e) => e.child(div().p(10).text_color(t.dim).child(this.status ?? "No worktrees"))))
-      .when(Boolean(this.error), (e) => e.child(div().px(8).text_size(11.5).text_color(t.ansi1).child(this.error)))
-      .child(h_flex().h(34).flex_none().px(10).gap(8).items_center().rounded(7).border_1().border_color(t.input).bg(t.background)
-        .child(svg("mods/workspace-chrome/plus.svg").size(13).text_color(t.dim))
+        .when(!this.list.length, (e) => e.child(div().px(16).py(10).text_color(t.dim).child(this.status ?? "No worktrees"))))
+      .when(Boolean(this.error), (e) => e.child(div().px(16).py(4).text_size(11.5).text_color(t.ansi1).child(this.error)))
+      .child(div().flex_none().px(8).pt(4).child(field(t, "wt-new", { icon: "mods/workspace-chrome/plus.svg", h: 34 })
         .child(Input.new(this.input).flex_1().h_full().text_size(12.5).text_color(t.foreground))
-        .child(div().text_size(10.5).text_color(t.dim).child(this.busy ? "Creating…" : "↵ create")));
+        .child(div().text_size(10.5).text_color(t.dim).child(this.busy ? "Creating…" : "↵ create"))));
   }
 }

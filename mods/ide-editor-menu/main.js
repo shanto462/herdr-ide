@@ -4,7 +4,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, openOverlay, theme, exec, shared, setShared, run } from "herdr";
-import { editorCommand, openInEditor, project, closeTab, FILETABS, REVEAL } from "./common.js";
+import { editorCommand, openInEditor, project, closeTab, FILETABS, REVEAL, UI, hairline, button, kbd } from "./common.js";
 
 export default class EditorMenu extends View {
   init(_props, cx) { this.handle = cx.focus_handle(); this.handle.focus(); this.at = 0; }
@@ -33,25 +33,23 @@ export default class EditorMenu extends View {
   }
 
   button(id, text, kind, action, t) {
-    const primary = kind === "primary", danger = kind === "danger";
-    return h_flex().id(id).h(30).px(14).items_center().rounded(7).border_1().border_color(primary ? t.solid : t.input).cursor_pointer().text_size(12.5)
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : danger ? t.ansi1 : t.foreground)
-      .hover((s) => s.opacity(0.88)).on_click(() => { action(); this.dismiss(); }).child(text);
+    const variant = kind === "primary" ? "primary" : kind === "danger" ? "danger" : "secondary";
+    return button(t, id, text, { variant }).on_click(() => { action(); this.dismiss(); });
   }
 
   prompt(t) {
     const p = props();
     const save = () => editorCommand("save_close", p.uid), drop = () => editorCommand("discard_close", p.uid);
-    return v_flex().id("ide-close-prompt").track_focus(this.handle).w_full().p(18).gap(12).bg(t.popover).text_color(t.foreground).text_size(13)
+    return v_flex().id("ide-close-prompt").track_focus(this.handle).w_full().p(18).gap(12).rounded(12).border_1().border_color(t.border).bg(t.popover).text_color(t.foreground).text_size(12.5)
       .on_key_down((e, cx) => {
         if (e.key === "escape") this.dismiss();
         else if (e.key === "enter") { save(); this.dismiss(); }
         else return;
         cx.stop_propagation();
       })
-      .child(div().text_size(15).font_semibold().child(`Save changes to ${p.name}?`))
+      .child(div().text_size(13.5).font_semibold().child(`Save changes to ${p.name}?`))
       .child(div().text_color(t.muted).child("Your changes will be lost if you don't save them."))
-      .child(h_flex().gap(8).justify_end()
+      .child(h_flex().gap(8).pt(4).justify_end()
         .child(this.button("cp-drop", "Don't save", "danger", drop, t))
         .child(this.button("cp-cancel", "Cancel", "plain", () => {}, t))
         .child(this.button("cp-save", "Save  ⏎", "primary", save, t)));
@@ -63,7 +61,7 @@ export default class EditorMenu extends View {
     const items = this.items(), actionable = items.map((x, i) => (x === "-" ? -1 : i)).filter((i) => i >= 0);
     if (!actionable.includes(this.at)) this.at = actionable[0];
     const runItem = (item, cx) => { item[1](cx); this.dismiss(); };
-    return v_flex().id("ide-editor-menu").track_focus(this.handle).w_full().p(5).bg(t.popover).text_size(12.8).text_color(t.foreground)
+    return v_flex().id("ide-editor-menu").track_focus(this.handle).w_full().py(4).rounded(10).border_1().border_color(t.border).bg(t.popover).text_size(12).text_color(t.foreground)
       .on_key_down((e, cx) => {
         const k = actionable.indexOf(this.at);
         if (e.key === "escape") this.dismiss();
@@ -74,12 +72,12 @@ export default class EditorMenu extends View {
         cx.stop_propagation(); cx.notify();
       })
       .children(items.map((item, i) => item === "-"
-        ? div().h(1).mx(4).my(4).flex_none().bg(t.border)
-        : h_flex().id(`em-${i}`).h(28).px(9).flex_none().items_center().rounded(6).cursor_pointer()
+        ? div().h(1).mx(UI.inset + 4).my(3).flex_none().bg(hairline(t))
+        : h_flex().id(`em-${i}`).h(26).mx(UI.inset - 2).px(8).flex_none().items_center().rounded(UI.radius.sm + 1).cursor_pointer()
           .when(i === this.at, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
           .on_hover((h, cx) => { if (h && this.at !== i) { this.at = i; cx.notify(); } })
           .on_click((_e, cx) => runItem(item, cx))
           .child(div().flex_1().truncate().child(item[0]))
-          .when(Boolean(item[2]), (e) => e.child(div().text_size(11).text_color(t.dim).child(item[2])))));
+          .when(Boolean(item[2]), (e) => e.child(kbd(t, item[2])))));
   }
 }

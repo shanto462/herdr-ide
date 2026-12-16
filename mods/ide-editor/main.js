@@ -7,7 +7,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, Scrollbar, v_virtual_list, InputState, Input } from "gpui-base";
 import * as fs from "fs/promises";
 import { props, shared, setShared, exec, notify, openOverlay, agents, appHome, readTextFile, writeTextFile, nextCommand, theme, settings, checking, run, spaces, panes, focused } from "herdr";
-import { FS, CMD, FILETABS, DIRTY, GOTO, CURSOR, REVEAL, activeSpace, project, relTo, openInEditor, closeTab, paper, diffView, setDiffView, FULL, pairRows } from "./common.js";
+import { FS, CMD, FILETABS, DIRTY, GOTO, CURSOR, REVEAL, activeSpace, project, relTo, openInEditor, closeTab, paper, diffView, setDiffView, FULL, pairRows, UI, alpha, tint, hairline, button as uiButton } from "./common.js";
 import { resolveLink, findHeading } from "./links.js";
 import { symbols, fromCtags } from "./symbols.js";
 
@@ -86,6 +86,14 @@ function diffRows(lines) {
     return { kind: "", text: line };
   });
 }
+
+// A segmented control: options [[value, label, tip, id?]], the current value lit like a raised tab.
+const segmented = (t, id, options, current, pick) => h_flex().flex_none().p(2).gap(2).items_center().rounded(UI.radius.md).bg(alpha(t.muted, 0.1))
+  .children(options.map(([value, label, tip, sid]) => div().id(sid ?? `${id}-${label}`).h(22).px(9).flex().items_center().rounded(UI.radius.sm).text_size(UI.text.sm).font_medium()
+    .when(Boolean(tip), (e) => e.tooltip(tip))
+    .when(current === value, (e) => e.bg(t.background).shadow_xs().text_color(t.foreground))
+    .when(current !== value, (e) => e.cursor_pointer().text_color(t.dim).hover((x) => x.text_color(t.foreground).bg(alpha(t.muted, 0.08))))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => { if (current !== value) pick(value, cx); }).child(label)));
 
 const REVIEW = "ide.review"; // { [spaceId]: [{ id, path, rel, line, side, code, text }] }
 const Outline = { ctags: undefined }; // false once universal-ctags proved unavailable
@@ -545,7 +553,7 @@ export default class IdeEditor extends View {
     const n = this.conflicts(b).length;
     if (!n && !b.hadConflicts) return null;
     if (n) b.hadConflicts = true;
-    return h_flex().flex_none().min_h(34).px(14).gap(6).items_center().border_b(1).border_color(t.border).bg(t.raised).text_size(12)
+    return h_flex().flex_none().min_h(38).px(12).py(5).gap(6).items_center().border_b(1).border_color(hairline(t)).bg(t.raised).text_size(12)
       .child(div().flex_1().text_color(n ? t.blocked : t.ansi2).child(n ? `${n} merge conflict${n === 1 ? "" : "s"}: acts on the one at or after the cursor` : "No conflicts left"))
       .when(n > 0, (e) => e
         .child(this.button("mc-next", "Next", false, (cx) => this.resolve(b, "next", cx), t))
@@ -639,12 +647,12 @@ export default class IdeEditor extends View {
   findBar(t) {
     const f = this.find, b = this.b;
     const toggle = (id, label, key, tip) => div().id(id).h(22).px(5).flex().items_center().rounded(4).cursor_pointer().text_size(11).font_semibold().tooltip(tip)
-      .bg(f[key] ? t.accent + "33" : t.background).text_color(f[key] ? t.foreground : t.dim).border_1().border_color(f[key] ? t.accent : t.border)
+      .bg(f[key] ? tint(t.accent, 0.2) : t.background).text_color(f[key] ? t.foreground : t.dim).border_1().border_color(f[key] ? t.accent : hairline(t))
       .on_click((_e, cx) => { f[key] = !f[key]; this.findMatches(cx); this.showMatch(); cx.notify(); }).child(label);
-    const field = (state, id, w) => div().id(id).w(w).h(26).px(8).flex().items_center().rounded(5).border_1().border_color(t.input).bg(t.background).cursor_text()
+    const field = (state, id, w) => div().id(id).w(w).h(26).px(8).flex().items_center().rounded(UI.radius.md - 1).border_1().border_color(t.input).bg(t.background).cursor_text()
       .child(Input.new(state).flex_1().h_full().text_size(12.5).text_color(t.foreground));
     const count = f.error ? f.error : !f.input.value() ? "" : f.matches.length ? `${f.at + 1} of ${f.matches.length}${f.matches.length >= 10000 ? "+" : ""}` : "No results";
-    return v_flex().flex_none().px(10).py(6).gap(6).border_b(1).border_color(t.border).bg(t.chrome).text_size(12)
+    return v_flex().flex_none().px(10).py(6).gap(6).border_b(1).border_color(hairline(t)).bg(t.chrome).text_size(12)
       .on_key_down((e, cx) => {
         if (e.key === "escape") this.closeFind(cx);
         else if (e.key === "enter" && e.modifiers?.shift) this.step(-1, cx);
@@ -778,9 +786,9 @@ export default class IdeEditor extends View {
     const list = this.comments(), space = activeSpace()?.id;
     if (!list.length) return null;
     const targets = agents().filter((a) => a.space === space);
-    return h_flex().flex_none().min_h(32).px(14).gap(6).items_center().border_b(1).border_color(t.border).bg(t.raised).text_size(12)
-      .child(svg("mods/ide-explorer/icons/sparkle.svg").size(13).text_color(t.accent))
-      .child(div().flex_1().child(`${list.length} review comment${list.length === 1 ? "" : "s"} in this space`))
+    return h_flex().flex_none().min_h(38).px(12).py(5).gap(6).items_center().border_b(1).border_color(hairline(t)).bg(alpha(t.accent, 0.06)).text_size(12)
+      .child(h_flex().size(22).flex_none().items_center().justify_center().rounded(UI.radius.sm).bg(tint(t.accent, 0.14)).child(svg("mods/ide-explorer/icons/sparkle.svg").size(12).text_color(t.accent)))
+      .child(div().flex_1().font_medium().child(`${list.length} review comment${list.length === 1 ? "" : "s"} in this space`))
       .children(targets.slice(0, 4).map((a) => this.button(`rv-${a.address}`, `Send to ${a.program?.name ?? "agent"} · ${a.tab_name}`, true, (cx) => this.sendReview(a, cx), t)))
       .when(!targets.length, (e) => e.child(div().text_color(t.dim).child("Start an agent in this space to send them")))
       .child(this.button("rv-clear", "Clear", false, () => { if (space) setShared(REVIEW, { ...(shared(REVIEW) ?? {}), [space]: [] }); }, t));
@@ -824,33 +832,34 @@ export default class IdeEditor extends View {
   // ---------- view ----------
 
   button(id, text, primary, action, t) {
-    return div().id(id).h(22).px(8).flex().items_center().flex_none().rounded(5).cursor_pointer().text_size(11.5)
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-      .hover((s) => s.opacity(0.85)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => action(cx)).child(text);
+    return uiButton(t, id, text, { variant: primary ? "primary" : "secondary", h: UI.h.controlSm }).px(9).text_size(UI.text.sm)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click((_e, cx) => action(cx));
   }
 
   breadcrumb(b, t) {
     const parts = this.rel(b).split("/");
     const status = b.saving ? "Saving…" : b.dirty ? (b.recovered ? "Recovered unsaved edits" : "Unsaved") : b.note;
-    return h_flex().h(28).flex_none().px(14).gap(4).items_center().text_size(12).text_color(t.dim).border_b(1).border_color(t.border).bg(paper(t))
-      .children(parts.map((p, i) => h_flex().gap(4).items_center().flex_none()
-        .when(i > 0, (e) => e.child(svg("mods/workspace-chrome/chevron-right.svg").size(11).text_color(t.dim)))
-        .child(div().id(`bc-${i}`).px(2).rounded(3).cursor_pointer().text_color(i === parts.length - 1 ? t.foreground : t.dim).hover((x) => x.bg(t.hover).text_color(t.foreground))
+    return h_flex().h(36).flex_none().pl(10).pr(8).gap(6).items_center().text_size(UI.text.sm + 0.5).text_color(t.dim).border_b(1).border_color(hairline(t)).bg(paper(t))
+      .child(h_flex().min_w(0).gap(1).items_center().overflow_hidden().children(parts.map((p, i) => h_flex().gap(1).items_center().flex_none()
+        .when(i > 0, (e) => e.child(svg("mods/workspace-chrome/chevron-right.svg").size(10).flex_none().text_color(alpha(t.dim, 0.7))))
+        .child(div().id(`bc-${i}`).h(22).px(5).flex().items_center().rounded(UI.radius.sm).cursor_pointer()
+          .when(i === parts.length - 1, (x) => x.text_color(t.foreground).font_medium()).when(i !== parts.length - 1, (x) => x.text_color(t.dim))
+          .hover((x) => x.bg(t.hover).text_color(t.foreground))
           .tooltip(i === parts.length - 1 ? "Reveal in Explorer" : "Show this folder in the Explorer")
           .on_click(() => {
             const base = b.path.slice(0, b.path.length - this.rel(b).length).replace(/\/$/, "");
             const target = i === parts.length - 1 ? b.path : `${base}/${parts.slice(0, i + 1).join("/")}/`;
             setShared(REVEAL, { path: target, at: Date.now() });
             run("layout.select", { stack: "sidebar", child: "view-explorer" }); run("layout.show", { id: "sidebar" });
-          }).child(p))))
-      .when(b.kind === "diff", (e) => e.child(div().ml(8).text_color(t.ansi2).child(`+${b.add ?? 0}`)).child(div().text_color(t.ansi1).child(`−${b.del ?? 0}`)))
+          }).child(p)))))
+      .when(b.kind === "diff", (e) => e.child(h_flex().flex_none().ml(4).gap(6).items_center().text_size(UI.text.sm).font_medium()
+        .child(div().text_color(t.ansi2).child(`+${b.add ?? 0}`)).child(div().text_color(t.ansi1).child(`−${b.del ?? 0}`))))
       .child(div().flex_1())
-      .when(Boolean(status), (e) => e.child(div().text_color(b.dirty ? t.blocked : t.dim).child(status)))
-      .when(b.kind === "diff" && !b.ref && Boolean(b.sides), (e) => e.child(h_flex().rounded(5).border_1().border_color(t.border).overflow_hidden()
-        .children(["unstaged", "staged"].map((side) => div().id(`ed-side-${side}`).h(20).px(8).flex().items_center().cursor_pointer().text_size(11.5)
-          .bg(b.side === side ? t.selected : t.background).text_color(b.side === side ? t.foreground : t.dim).hover((x) => x.bg(t.hover))
-          .on_click((_e, cx) => { if (b.side !== side) { b.side = side; b.state = "stale"; cx.notify(); } })
-          .child(`${side === "staged" ? "Staged" : "Unstaged"} ${b.sides[side]}`)))))
+      .when(Boolean(status), (e) => e.child(h_flex().flex_none().gap(5).items_center().mr(2).text_size(UI.text.sm).text_color(b.dirty ? t.blocked : t.dim)
+        .when(Boolean(b.dirty), (x) => x.child(div().size(6).rounded_full().bg(t.blocked))).child(status)))
+      .when(b.kind === "diff" && !b.ref && Boolean(b.sides), (e) => e.child(segmented(t, "ed-side",
+        ["unstaged", "staged"].map((side) => [side, `${side === "staged" ? "Staged" : "Unstaged"} ${b.sides[side]}`, null, `ed-side-${side}`]), b.side,
+        (side, cx) => { if (b.side !== side) { b.side = side; b.state = "stale"; cx.notify(); } })))
       .when(b.kind === "diff" && !b.ref && (b.side === "unstaged" && (b.sides?.unstaged || b.untracked)), (e) => e.child(this.button("ed-stage-file", "Stage file", false, (cx) => this.stageFile(b, true, cx), t)))
       .when(b.kind === "diff" && !b.ref && b.side === "staged" && Boolean(b.sides?.staged), (e) => e.child(this.button("ed-unstage-file", "Unstage file", false, (cx) => this.stageFile(b, false, cx), t)))
       .when(b.kind === "diff", (e) => e.child(this.viewToggles(t)))
@@ -861,7 +870,7 @@ export default class IdeEditor extends View {
   }
 
   banner(b, t) {
-    return h_flex().min_h(34).flex_none().px(14).py(5).gap(6).items_center().border_b(1).border_color(t.border).bg(t.raised).text_size(12)
+    return h_flex().min_h(38).flex_none().px(12).py(5).gap(6).items_center().border_b(1).border_color(hairline(t)).bg(tint(t.blocked, 0.08)).text_size(12)
       .child(div().flex_1().min_w(0).text_color(t.blocked).child(b.latest === null ? "This file was deleted on disk. Your copy is still here." : "This file changed on disk while you were editing it."))
       .when(b.latest !== null, (el) => el.child(this.button("ed-disk", "Use disk version", false, (cx) => this.useDisk(b, cx), t)))
       .child(this.button("ed-mine", b.latest === null ? "Save again" : "Keep mine", true, (cx) => this.keepMine(b, cx), t));
@@ -869,9 +878,9 @@ export default class IdeEditor extends View {
 
   diffRow(r, t) {
     const num = (n) => div().w(44).flex_none().text_right().pr(8).text_color(t.dim).child(n === undefined ? "" : String(n));
-    if (r.kind === "@") return h_flex().w_full().h(22).flex_none().px(12).items_center().bg(t.raised).text_color(t.dim).child(div().truncate().child(r.text));
+    if (r.kind === "@") return h_flex().w_full().h(22).flex_none().px(12).items_center().bg(alpha(t.accent, 0.07)).border_y(1).border_color(alpha(t.accent, 0.12)).text_color(t.dim).child(div().truncate().child(r.text));
     return h_flex().w_full().h(20).flex_none().items_center()
-      .when(r.kind === "+", (e) => e.bg(t.ansi2 + "1f")).when(r.kind === "-", (e) => e.bg(t.ansi1 + "1f"))
+      .when(r.kind === "+", (e) => e.bg(alpha(t.ansi2, 0.12))).when(r.kind === "-", (e) => e.bg(alpha(t.ansi1, 0.12)))
       .child(num(r.a)).child(num(r.b))
       .child(div().w(16).flex_none().text_color(r.kind === "+" ? t.ansi2 : r.kind === "-" ? t.ansi1 : t.dim).child(r.kind === " " ? "" : r.kind))
       .child(div().whitespace_nowrap().child(r.text));
@@ -880,10 +889,7 @@ export default class IdeEditor extends View {
   // Inline | Side by side, and Changes | Full file: one setting shared by every diff.
   viewToggles(t) {
     const v = diffView();
-    const seg = (id, options, current, pick) => h_flex().flex_none().rounded(5).border_1().border_color(t.border).overflow_hidden()
-      .children(options.map(([value, label, tip]) => div().id(`${id}-${label}`).h(20).px(8).flex().items_center().cursor_pointer().text_size(11.5).tooltip(tip)
-        .bg(current === value ? t.selected : t.background).text_color(current === value ? t.foreground : t.dim).hover((x) => x.bg(t.hover))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => { if (current !== value) pick(value); }).child(label)));
+    const seg = (id, options, current, pick) => segmented(t, id, options, current, (value) => pick(value));
     return h_flex().gap(6).flex_none().items_center()
       .child(seg("ed-layout", [[false, "Inline", "Old and new lines in one column"], [true, "Side by side", "Old on the left, new on the right"]], v.split, (split) => setDiffView({ split })))
       .child(seg("ed-ctx", [[false, "Changes", "Only the changed lines and 3 around them, with hunk actions"], [true, "Full file", "The whole file with changes highlighted (stage or revert the file, not hunks)"]], v.full, (full) => setDiffView({ full })));
@@ -893,24 +899,26 @@ export default class IdeEditor extends View {
   pairRow(b, p, t, onSide) {
     const half = (r, i, n, color, id) => h_flex().id(id).flex_1().min_w(b.half).h(20).items_center().overflow_hidden()
       .when(!r, (e) => e.bg(t.hover))
-      .when(Boolean(r) && r.kind !== " ", (e) => e.bg(color + "1f"))
+      .when(Boolean(r) && r.kind !== " ", (e) => e.bg(alpha(color, 0.12)))
       .when(Boolean(r && onSide), (e) => e.cursor_pointer().hover((x) => x.opacity(0.85)).tooltip("Click to comment on this line for the agent").on_click((_e, cx) => onSide(i, cx)))
       .child(div().w(44).flex_none().text_right().pr(8).text_color(t.dim).child(r ? String(n) : ""))
       .child(div().w(14).flex_none().text_color(color).child(r && r.kind !== " " ? r.kind : ""))
       .child(div().whitespace_nowrap().child(r ? r.text : ""));
     return h_flex().w_full().h(20).flex_none()
       .child(half(p.l, p.li, p.l?.a, t.ansi1, `pl-${p.li}-${p.ri}`))
-      .child(div().w(1).h_full().flex_none().bg(t.border))
+      .child(div().w(1).h_full().flex_none().bg(hairline(t)))
       .child(half(p.r, p.ri, p.r?.b, t.ansi2, `pr-${p.li}-${p.ri}`));
   }
 
   hunkHeader(b, r, mode, t) {
     const confirm = b.confirmHunk === r.hunk;
-    const act = (id, label, m, kind) => div().id(`${id}-${r.hunk}`).h(18).px(7).flex().items_center().rounded(4).cursor_pointer().text_size(11).font_family(settings().ui_font ?? "Geist")
-      .bg(kind === "primary" ? t.solid : t.background).text_color(kind === "primary" ? t.solid_foreground : kind === "danger" ? t.ansi1 : t.foreground)
-      .border_1().border_color(kind === "primary" ? t.solid : t.border).hover((x) => x.opacity(0.85))
+    // Small buttons: primary is a soft accent fill, danger a ghost that warms on hover, plain a hairline outline.
+    const act = (id, label, m, kind) => div().id(`${id}-${r.hunk}`).h(18).px(8).flex().items_center().rounded(UI.radius.sm).cursor_pointer().text_size(11).font_medium().font_family(settings().ui_font ?? "Geist")
+      .when(kind === "primary", (e) => e.bg(tint(t.accent, 0.16)).text_color(t.accent).hover((x) => x.bg(tint(t.accent, 0.26))))
+      .when(kind === "danger", (e) => e.text_color(confirm ? t.ansi1 : t.muted).when(confirm, (x) => x.bg(tint(t.ansi1, 0.12))).hover((x) => x.bg(tint(t.ansi1, 0.14)).text_color(t.ansi1)))
+      .when(kind === "plain", (e) => e.border_1().border_color(hairline(t)).text_color(t.foreground).hover((x) => x.bg(t.hover)))
       .on_click((_e, cx) => this.applyHunk(b, r.hunk, m, cx)).child(label);
-    return h_flex().w_full().h(24).flex_none().px(12).gap(6).items_center().bg(t.raised).text_color(t.dim)
+    return h_flex().w_full().h(24).flex_none().px(12).gap(4).items_center().bg(alpha(t.accent, 0.07)).border_y(1).border_color(alpha(t.accent, 0.12)).text_color(t.dim)
       .child(div().flex_1().min_w(0).truncate().child(r.text))
       .when(b.hunkBusy, (e) => e.child(div().text_size(11).child("…")))
       .when(mode === "stage", (e) => e.child(act("hk-discard", confirm ? "Confirm discard" : "Discard", "discard", "danger")).child(act("hk-stage", "Stage hunk", "stage", "primary")))
@@ -930,14 +938,18 @@ export default class IdeEditor extends View {
           for (const i of idxs) {
             const r = b.rows[i], line = r.b ?? r.a, side = r.kind === "-" ? "old" : "new";
             const mine = this.comments().filter((c) => c.path === b.path && c.line === line && c.side === side);
-            for (const c of mine) out.push(h_flex().w_full().flex_none().pl(108).pr(12).py(4).gap(8).items_center().bg(t.accent + "1a").border_l(2).border_color(t.accent).font_family(settings().ui_font ?? "Geist").text_size(12)
-              .child(div().flex_1().child(c.text))
-              .child(div().id(`rc-x-${c.id}`).px(4).rounded(3).cursor_pointer().text_color(t.dim).hover((x) => x.bg(t.hover)).on_click(() => this.removeComment(c.id)).child("×")));
-            if (this.commentRow === i) out.push(h_flex().w_full().flex_none().pl(108).pr(12).py(4).gap(6).items_center().bg(t.chrome).font_family(settings().ui_font ?? "Geist")
+            for (const c of mine) out.push(h_flex().w_full().flex_none().pl(108).pr(12).py(4).font_family(settings().ui_font ?? "Geist").text_size(12)
+              .child(h_flex().flex_1().max_w(720).px(10).py(7).gap(8).items_start().rounded(8).border_1().border_color(hairline(t)).bg(t.raised).shadow_xs()
+                .child(svg("mods/ide-explorer/icons/sparkle.svg").size(12).flex_none().mt(2).text_color(t.accent))
+                .child(div().flex_1().min_w(0).text_color(t.foreground).child(c.text))
+                .child(div().id(`rc-x-${c.id}`).size(18).flex_none().flex().items_center().justify_center().rounded(UI.radius.sm).cursor_pointer().text_color(t.dim).tooltip("Remove comment")
+                  .hover((x) => x.bg(t.hover).text_color(t.foreground)).on_click(() => this.removeComment(c.id)).child("×"))));
+            if (this.commentRow === i) out.push(h_flex().w_full().flex_none().pl(108).pr(12).py(4).font_family(settings().ui_font ?? "Geist")
               .on_key_down((e, cx) => { if (e.key === "escape") { this.commentRow = null; cx.stop_propagation(); cx.notify(); } })
-              .child(div().id(`rc-in-${i}`).flex_1().h(26).px(8).flex().items_center().rounded(5).border_1().border_color(t.accent).bg(t.background)
-                .child(Input.new(this.commentInput).flex_1().h_full().text_size(12).text_color(t.foreground)))
-              .child(this.button(`rc-add-${i}`, "Add", true, (cx) => this.addComment(b, r, cx), t)));
+              .child(h_flex().flex_1().max_w(720).p(6).gap(6).items_center().rounded(8).border_1().border_color(hairline(t)).bg(t.raised).shadow_xs()
+                .child(div().id(`rc-in-${i}`).flex_1().h(28).px(9).flex().items_center().rounded(UI.radius.md).border_1().border_color(t.accent).bg(t.background)
+                  .child(Input.new(this.commentInput).flex_1().h_full().text_size(12).text_color(t.foreground)))
+                .child(this.button(`rc-add-${i}`, "Add", true, (cx) => this.addComment(b, r, cx), t))));
           }
           return out;
         };
@@ -975,7 +987,7 @@ export default class IdeEditor extends View {
 
   previewBody(b, t) {
     const info = [b.fileType, b.size !== undefined ? human(b.size) : null, b.pageCount ? `${b.pageCount} pages` : null].filter(Boolean).join(" · ");
-    const bar = h_flex().h(30).flex_none().px(14).gap(6).items_center().border_b(1).border_color(t.border).text_size(11.5).text_color(t.dim)
+    const bar = h_flex().h(34).flex_none().px(12).gap(6).items_center().border_b(1).border_color(hairline(t)).text_size(11.5).text_color(t.dim)
       .child(div().flex_1().min_w(0).truncate().child(info))
       .when(b.viewer === "image" || b.viewer === "pdf" || b.viewer === "quicklook", (e) => e
         .child(this.button("pv-fit", b.zoom ? `${Math.round(b.zoom * 100)}%` : "Fit", false, (cx) => { b.zoom = b.zoom ? null : 1; cx.notify(); }, t))
@@ -1009,7 +1021,7 @@ export default class IdeEditor extends View {
       .child(div().w(48).flex_none().px(6).text_right().text_color(t.dim).child(String(i + 1)))
       .children(Array.from({ length: cols }, (_x, c) => div().w(W).flex_none().px(8).border_l(1).border_color(t.border).truncate().child(r[c] ?? "")));
     return v_flex().flex_1().min_h(0)
-      .child(h_flex().h(28).flex_none().px(14).gap(6).items_center().border_b(1).border_color(t.border).text_size(11.5).text_color(t.dim)
+      .child(h_flex().h(34).flex_none().px(12).gap(6).items_center().border_b(1).border_color(hairline(t)).text_size(11.5).text_color(t.dim)
         .child(div().flex_1().child(`${rows.length}${rows.length >= 5000 ? "+" : ""} rows · ${cols} columns`))
         .child(this.button("csv-src", "Edit as text", false, (cx) => { b.table = false; cx.notify(); }, t)))
       .child(div().flex_1().min_h(0).relative().text_size(12)
@@ -1023,11 +1035,11 @@ export default class IdeEditor extends View {
     return v_flex().id("ide-editor").on_size_change((size, cx) => { this.size = size; cx.notify(); }).size_full().min_h(0).bg(paper(t)).text_color(t.foreground).text_size(13)
       .child(this.breadcrumb(b, t))
       .when(Boolean(b.code && b.changed), (e) => e.child(this.banner(b, t)))
-      .when(Boolean(b.saveError) && !b.changed, (e) => e.child(div().px(14).py(6).flex_none().text_size(12).bg(t.raised).text_color(t.ansi1).child(b.saveError)))
+      .when(Boolean(b.saveError) && !b.changed, (e) => e.child(div().px(14).py(7).flex_none().text_size(12).bg(tint(t.ansi1, 0.08)).border_b(1).border_color(hairline(t)).text_color(t.ansi1).child(b.saveError)))
       .when(Boolean(this.find.open && b.code), (e) => e.child(this.findBar(t)))
       .when(Boolean(b.code && b.editable && (b.hadConflicts || b.code.value().includes("<<<<<<< "))), (e) => { const bar = this.conflictBar(b, t); return bar ? e.child(bar) : e; })
       .when(b.kind === "diff" && this.comments().length > 0, (e) => { const bar = this.reviewBar(b, t); return bar ? e.child(bar) : e; })
-      .when(Boolean(b.hunkError), (e) => e.child(div().px(14).py(6).flex_none().text_size(12).bg(t.raised).text_color(t.ansi1).child(b.hunkError)))
+      .when(Boolean(b.hunkError), (e) => e.child(div().px(14).py(7).flex_none().text_size(12).bg(tint(t.ansi1, 0.08)).border_b(1).border_color(hairline(t)).text_color(t.ansi1).child(b.hunkError)))
       .child(b.path ? this.body(b, t) : div().p(16).text_color(t.dim).child("No file"));
   }
 }

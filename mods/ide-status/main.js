@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { theme, layout, run, shared, setShared, agents, openOverlay, checking, nextCommand, exec } from "herdr";
-import { activeSpace, project, findNode, SCM, ACTIVE, CURSOR, isGlass } from "./common.js";
+import { activeSpace, project, findNode, SCM, ACTIVE, CURSOR, isGlass, hairline, tint } from "./common.js";
 
 const VIEWS = [
   { child: "view-explorer", icon: "mods/workspace-chrome/files.svg", tip: "Project (⌘⇧E)" },
@@ -68,12 +68,12 @@ export default class Status extends View {
     const space = activeSpace(), scm = space ? shared(SCM)?.[space.id] : null, active = space ? shared(ACTIVE)?.[space.id] : null, p = project();
     const all = agents(), blocked = all.filter((a) => a.status === "blocked").length;
     const stop = (_e, cx) => cx.stop_propagation();
-    const btn = (id, child, tip, action, on = false) => h_flex().id(id).h(20).px(5).gap(4).flex_none().items_center().rounded(4).cursor_pointer()
-      .text_color(on ? t.foreground : t.dim).when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
+    const btn = (id, child, tip, action, on = false) => h_flex().id(id).h(22).px(6).gap(4).flex_none().items_center().rounded(6).cursor_pointer()
+      .text_color(on ? t.accent : t.dim).when(on, (e) => e.bg(tint(t.accent, 0.12))).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
       .on_mouse_down("left", stop).on_click(action).child(child);
-    const badge = (n, color) => div().px(4).rounded(6).bg(color).text_size(9.5).text_color(t.background).child(String(n));
+    const badge = (n, color) => div().h(15).min_w(15).px(4).flex().items_center().justify_center().rounded_full().bg(tint(color, 0.16)).text_size(9.5).font_semibold().text_color(color).child(String(n));
     // Glass: the status bar floats as a capsule inset from the window edges.
-    return h_flex().id("ide-status").size_full().min_w(0).px(6).gap(2).items_center().text_size(11.5)
+    return h_flex().id("ide-status").size_full().min_w(0).px(8).gap(2).items_center().text_size(11.5)
       .when(isGlass(t), (e) => e.mx(8).my(4).px(8).rounded_full().bg(t.raised).border_1().border_color(t.border).shadow_sm())
       .children(VIEWS.map((v) => {
         const on = sidebar && !sidebar.hidden && sidebar.active === v.child;
@@ -82,14 +82,14 @@ export default class Status extends View {
           : v.child === "view-problems" && (probs?.errors || probs?.warnings) ? badge(probs.errors || probs.warnings, probs.errors ? t.ansi1 : t.blocked) : null;
         return btn(`sv-${v.child}`, h_flex().gap(3).items_center().child(svg(v.icon).size(13)).when(Boolean(extra), (e) => e.child(extra)), v.tip, () => showView(v.child), on);
       }))
-      .child(div().w(1).h(12).mx(4).bg(t.border))
+      .child(div().w(1).h(12).mx(6).bg(hairline(t)))
       .when(Boolean(scm?.branch), (e) => e.child(btn("s-branch", h_flex().gap(4).items_center()
         .child(svg("mods/workspace-chrome/git-branch.svg").size(12)).child(div().max_w(220).truncate().child(scm.branch)),
         "Switch branch", () => openOverlay({ mod: "ide-branches", kind: "popup", width: 460, height: 520, props: { mode: "switch" } }))
         .child(btn("s-sync", h_flex().gap(4).items_center().child(div().child("⇅"))
           .when(Boolean(scm.behind), (x) => x.child(div().child(`↓${scm.behind}`))).when(Boolean(scm.ahead), (x) => x.child(div().child(`↑${scm.ahead}`)))
           .when(!scm.upstream, (x) => x.child(div().child("publish"))),
-          scm.upstream ? `Pull, push or fetch (${scm.upstream})` : "Publish this branch, or fetch", () => openOverlay({ mod: "ide-sync", kind: "popup", width: 340, height: 400 })))))
+          scm.upstream ? `Pull, push or fetch (${scm.upstream})` : "Publish this branch, or fetch", () => openOverlay({ mod: "ide-sync", kind: "popup", width: 340, height: 452 })))))
       .when(Boolean(p?.on), (e) => e.child(div().px(5).text_color(t.accent).child(`⇄ ${p.on}`)))
       .child(div().flex_1())
       .when(Boolean(active), (e) => e
@@ -98,7 +98,7 @@ export default class Status extends View {
         .when(Boolean(this.blame), (x) => x.child(div().id("s-blame").max_w(320).truncate().px(5).text_color(t.dim).tooltip(this.blame.tip || this.blame.text).child(this.blame.text)))
         .when(Boolean(active.uid) && shared(CURSOR)?.uid === active.uid, (x) => x.child(btn("s-cursor", div().child(`Ln ${shared(CURSOR).line}, Col ${shared(CURSOR).column}`), "Go to line (⌃G)", () => openOverlay({ mod: "ide-quickopen", kind: "popup", width: 680, height: 560, props: { line: true } }))))
         .child(div().px(6).text_color(t.muted).child(active.language ?? "")))
-      .child(div().w(1).h(12).mx(4).bg(t.border))
+      .child(div().w(1).h(12).mx(6).bg(hairline(t)))
       .child(btn("s-cmds", div().child("⌘⇧P"), "IDE commands", () => run("mod.open", { name: "ide-commands" })));
   }
 }

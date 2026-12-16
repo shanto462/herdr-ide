@@ -5,6 +5,8 @@
 // use it. It changes only when the person picks another (Open Folder…, or
 // "Set as project root" in the Explorer's context menu).
 import { spaces, panes, shared, setShared, exec, run } from "herdr";
+import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
 
 export const ROOTS = "ide.roots";    // { [spaceId]: { path, on } }
 export const OPEN = "ide.open";      // { space, kind, path, on, root?, rel?, line?, preview?, focus?, at }
@@ -138,3 +140,116 @@ export function pairRows(rows) {
   }
   return out;
 }
+
+// ---------- Design system: one scale and one set of parts for every ide-* surface ----------
+// Sizes follow the Herdr sidebar (Spaces, Agents): sentence-case headers, rows inset from the
+// panel edge with rounded hover and selection, quiet icon buttons that brighten on hover.
+export const UI = {
+  radius: { sm: 5, md: 7, lg: 10, xl: 14 },
+  h: { header: 36, section: 28, row: 26, row2: 40, control: 28, controlSm: 24, input: 30 },
+  text: { xs: 10.5, sm: 11.5, md: 12.5, lg: 13.5, title: 15 },
+  inset: 6,     // list rows sit this far in from the panel edge
+  pad: 12,      // panel padding
+  icon: 14,
+};
+
+// A color with its alpha scaled by `a` (keeps any alpha the theme color already has).
+export function alpha(c, a) {
+  if (typeof c !== "string" || c[0] !== "#") return c;
+  let h = c.slice(1);
+  if (h.length === 3 || h.length === 4) h = h.split("").map((x) => x + x).join("");
+  const base = h.length === 8 ? parseInt(h.slice(6), 16) / 255 : 1;
+  const v = Math.round(Math.max(0, Math.min(1, a * base)) * 255).toString(16).padStart(2, "0");
+  return `#${h.slice(0, 6)}${v}`;
+}
+// A soft wash of a color for badges, chips and selected states.
+export const tint = (c, a = 0.14) => alpha(c, a);
+// Hairline dividers inside a panel: lighter than the card's outer border.
+export const hairline = (t) => alpha(t.border, 0.55);
+
+const stopDown = (_e, cx) => cx.stop_propagation();
+
+// Panel title bar: sentence-case title, optional count, actions on the right.
+export function panelHeader(t, title, { count = null, actions = [], id = "panel-head" } = {}) {
+  return h_flex().id(id).h(UI.h.header).flex_none().pl(14).pr(8).gap(2).items_center()
+    .child(div().text_size(12).font_semibold().text_color(t.muted).child(title))
+    .when(count !== null && count !== undefined, (e) => e.child(countBadge(t, count).ml(4)))
+    .child(div().flex_1())
+    .children(actions.filter(Boolean));
+}
+
+// A collapsible group inside a panel ("Changes 3 ›").
+export function sectionHeader(t, id, title, open, { count = null, actions = [] } = {}) {
+  return h_flex().id(id).h(UI.h.section).flex_none().mx(UI.inset).mt(4).pl(6).pr(4).gap(6).items_center().rounded(UI.radius.md)
+    .cursor_pointer().hover((s) => s.bg(t.hover))
+    .child(svg(`mods/files/chevron-${open ? "down" : "right"}.svg`).size(10).flex_none().text_color(t.dim))
+    .child(div().text_size(UI.text.sm).font_semibold().text_color(t.muted).child(title))
+    .when(count !== null && count !== undefined, (e) => e.child(countBadge(t, count)))
+    .child(div().flex_1())
+    .children(actions.filter(Boolean));
+}
+
+// A list row, inset and rounded. Callers add children, height (default one line) and handlers.
+export function listRow(t, id, { selected = false, h = UI.h.row, indent = 0 } = {}) {
+  return h_flex().id(id).h(h).flex_none().mx(UI.inset).pl(8 + indent).pr(6).gap(6).items_center().rounded(UI.radius.md)
+    .cursor_pointer().when(selected, (e) => e.bg(t.selected)).hover((s) => s.bg(selected ? t.selected : t.hover));
+}
+
+// Square icon-only button. `on` keeps it lit (a toggle that is down).
+export function iconButton(t, id, icon, tip, { on = false, size = 24, iconSize = UI.icon, color = null } = {}) {
+  return h_flex().id(id).size(size).flex_none().items_center().justify_center().rounded(UI.radius.sm + 1).cursor_pointer()
+    .text_color(on ? t.accent : color ?? t.dim).when(on, (e) => e.bg(tint(t.accent, 0.14)))
+    .hover((s) => s.bg(on ? tint(t.accent, 0.2) : t.hover).text_color(on ? t.accent : t.foreground))
+    .when(Boolean(tip), (e) => e.tooltip(tip)).on_mouse_down("left", stopDown)
+    .child(svg(icon).size(iconSize));
+}
+
+// Text button. variant: "primary" (accent), "solid" (theme's go color), "secondary" (outlined),
+// "ghost" (no fill until hover), "danger".
+export function button(t, id, label, { variant = "secondary", icon = null, disabled = false, h = UI.h.control, grow = false } = {}) {
+  const fill = { primary: [t.accent, t.accent_foreground, t.accent], solid: [t.solid, t.solid_foreground, t.solid], danger: [t.ansi1, "#ffffff", t.ansi1],
+    secondary: [t.raised, t.foreground, t.border], ghost: [null, t.muted, null] }[variant] ?? [t.raised, t.foreground, t.border];
+  return h_flex().id(id).h(h).px(12).gap(6).flex_none().items_center().justify_center().rounded(UI.radius.md)
+    .text_size(12).font_medium().text_color(fill[1])
+    .when(Boolean(fill[0]), (e) => e.bg(fill[0])).when(Boolean(fill[2]), (e) => e.border_1().border_color(fill[2]))
+    .when(variant === "secondary" || variant === "primary" || variant === "solid", (e) => e.shadow_xs())
+    .when(grow, (e) => e.flex_1())
+    .when(disabled, (e) => e.opacity(0.5))
+    .when(!disabled, (e) => e.cursor_pointer().hover((s) => (variant === "ghost" || variant === "secondary" ? s.bg(t.hover).text_color(t.foreground) : s.opacity(0.9))))
+    .when(Boolean(icon), (e) => e.child(svg(icon).size(13).flex_none()))
+    .child(div().truncate().child(label));
+}
+
+// Small rounded count ("12").
+export function countBadge(t, n, color = null) {
+  return div().h(16).min_w(16).px(5).flex().items_center().justify_center().rounded_full()
+    .bg(color ? tint(color, 0.16) : alpha(t.muted, 0.12)).text_size(10).font_semibold().text_color(color ?? t.muted).child(String(n));
+}
+
+// A label chip ("main", "origin/dev", "modified").
+export function chip(t, text, color = null) {
+  const c = color ?? t.accent;
+  return div().h(18).px(6).flex().items_center().flex_none().rounded(UI.radius.sm).bg(tint(c, 0.12)).text_size(10.5).font_medium().text_color(c).truncate().child(text);
+}
+
+// A keyboard shortcut ("⌘P").
+export function kbd(t, text) {
+  return div().h(18).px(5).flex().items_center().flex_none().rounded(4).border_1().border_color(hairline(t)).bg(alpha(t.muted, 0.06))
+    .text_size(10.5).text_color(t.dim).child(text);
+}
+
+// Text field frame (the Input goes inside). Optional leading icon.
+export function field(t, id, { focused = false, icon = null, h = UI.h.input } = {}) {
+  return h_flex().id(id).h(h).px(10).gap(7).items_center().rounded(UI.radius.md).bg(t.background)
+    .border_1().border_color(focused ? t.accent : t.input).cursor_text()
+    .when(Boolean(icon), (e) => e.child(svg(icon).size(13).flex_none().text_color(t.dim)));
+}
+
+// A centered empty state: icon, one line, optional hint.
+export function emptyState(t, { icon = null, title, hint = null } = {}) {
+  return v_flex_center(t).py(28).px(20).gap(8)
+    .when(Boolean(icon), (e) => e.child(h_flex().size(36).items_center().justify_center().rounded(UI.radius.lg).bg(alpha(t.muted, 0.08)).child(svg(icon).size(18).text_color(t.dim))))
+    .child(div().text_size(12.5).font_medium().text_color(t.muted).child(title))
+    .when(Boolean(hint), (e) => e.child(div().text_size(11.5).text_color(t.dim).text_center().child(hint)));
+}
+const v_flex_center = () => div().flex().flex_col().items_center().justify_center();

@@ -2,7 +2,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, theme, setShared } from "herdr";
-import { GOTO } from "./common.js";
+import { GOTO, UI, field, hairline, tint } from "./common.js";
 
 const KIND = { function: "ƒ", method: "m", class: "C", type: "T", impl: "I", heading: "#", section: "§", subsection: "§", subsubsection: "§", chapter: "§", part: "§", paragraph: "¶", command: "\\" };
 
@@ -40,16 +40,16 @@ export default class Outline extends View {
         this.scroll.scroll_to_item(this.at);
         cx.stop_propagation(); cx.notify();
       })
-      .child(h_flex().h(34).flex_none().px(10).items_center().rounded(7).border_1().border_color(t.accent).bg(t.background)
-        .child(div().w(18).text_color(t.dim).child("@"))
+      .child(field(t, "ol-field", { icon: "mods/workspace-chrome/search.svg", h: 36, focused: true })
         .child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground)))
-      .child(v_flex().id("ol-list").h(440).flex_none().overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(items.map((s, i) => h_flex().id(`ol-${i}`).h(28).flex_none().pl(8 + (this.query ? 0 : s.depth * 16)).pr(10).gap(8).items_center().rounded(6).cursor_pointer()
-          .when(i === this.at, (e) => e.bg(t.selected)).hover((x) => x.bg(t.hover))
+      .child(v_flex().id("ol-list").h(440).flex_none().overflow_y_scrollbar().track_scroll(this.scroll).gap(1)
+        .children(items.map((s, i) => h_flex().id(`ol-${i}`).h(30).flex_none().pl(8 + (this.query ? 0 : s.depth * 16)).pr(8).gap(8).items_center().rounded(UI.radius.md).cursor_pointer()
+          .when(i === this.at, (e) => e.bg(t.selected)).hover((x) => x.bg(i === this.at ? t.selected : t.hover))
           .on_click(() => this.go(s))
-          .child(div().w(16).flex_none().text_center().text_size(11).font_semibold().text_color(s.kind === "class" || s.kind === "type" ? t.ansi3 : s.kind.includes("section") || s.kind === "heading" ? t.ansi4 : t.ansi5).child(KIND[s.kind] ?? "•"))
-          .child(div().flex_1().min_w(0).truncate().child(s.name))
-          .child(div().text_size(11).text_color(t.dim).child(`${s.kind} · ${s.line}`))))
-        .when(!items.length, (e) => e.child(div().p(10).text_color(t.dim).child((props()?.items ?? []).length ? "No matching symbol" : "No symbols found in this file"))));
+          .child(div().w(18).h(18).flex().items_center().justify_center().flex_none().rounded(UI.radius.sm).bg(tint(s.kind === "class" || s.kind === "type" ? t.ansi3 : s.kind.includes("section") || s.kind === "heading" ? t.ansi4 : t.ansi5, 0.14)).text_size(11).font_semibold().text_color(s.kind === "class" || s.kind === "type" ? t.ansi3 : s.kind.includes("section") || s.kind === "heading" ? t.ansi4 : t.ansi5).child(KIND[s.kind] ?? "•"))
+          .child(div().flex_1().min_w(0).truncate().font_medium().child(s.name))
+          .child(div().text_size(UI.text.xs).text_color(t.dim).child(`${s.kind} · ${s.line}`))))
+        .when(!items.length, (e) => e.child(div().p(10).text_color(t.dim).child((props()?.items ?? []).length ? "No matching symbol" : "No symbols found in this file"))))
+      .child(div().h(26).flex_none().px(8).flex().items_center().gap(6).border_t(1).border_color(hairline(t)).text_size(UI.text.xs).text_color(t.dim).child("↑↓ navigate · ⏎ go · esc close"));
   }
 }

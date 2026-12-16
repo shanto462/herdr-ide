@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { props, closeOverlay, openOverlay, theme, run, exec, shared, setShared, pickFolder, focused, panes } from "herdr";
-import { activeSpace, project, setRoot, openInEditor, editorCommand, closeTab, ACTIVE, REVEAL, FIND_FOCUS, diffView, setDiffView } from "./common.js";
+import { UI, hairline, kbd, activeSpace, project, setRoot, openInEditor, editorCommand, closeTab, ACTIVE, REVEAL, FIND_FOCUS, diffView, setDiffView } from "./common.js";
 
 const view = (child) => () => { run("layout.select", { stack: "sidebar", child }); run("layout.show", { id: "sidebar" }); };
 const popup = (mod, width, height, p) => () => openOverlay({ mod, kind: "popup", width, height, props: p });
@@ -39,13 +39,13 @@ function commands() {
     ["Git: history", "", () => openInEditor({ kind: "changes", path: p.path, on: p.on, root: p.path, ref: "log:" }), !p],
     ["Git: file history", "", () => openInEditor({ kind: "changes", path: p?.path ?? file.path, on: file.on, root: p?.path, ref: `log:${file.path}` }), !file],
     ["Git: switch worktree…", "", popup("ide-worktrees", 520, 460)],
-    ["Git: pull, push and fetch options…", "", popup("ide-sync", 340, 400)],
+    ["Git: pull, push and fetch options…", "", popup("ide-sync", 340, 452)],
     ["Git: sync (pull --rebase, then push)", "", () => run("ide-git.sync")],
     ["Git: pull (fast-forward)", "", () => run("ide-git.pull")],
     ["Git: pull (rebase)", "", () => run("ide-git.pull-rebase")],
     ["Git: pull (merge)", "", () => run("ide-git.pull-merge")],
     ["Git: push", "", () => run("ide-git.push")],
-    ["Git: force push (with lease)…", "", popup("ide-sync", 340, 400)],
+    ["Git: force push (with lease)…", "", popup("ide-sync", 340, 452)],
     ["Git: fetch", "", () => run("ide-git.fetch")],
     ["Diff: inline / side by side", "", () => setDiffView({ split: !diffView().split })],
     ["Diff: changes only / full file", "", () => setDiffView({ full: !diffView().full })],
@@ -95,7 +95,7 @@ export default class Commands extends View {
 
   render() {
     const t = theme(), items = this.list();
-    return v_flex().id("ide-commands").w_full().p(8).gap(6).bg(t.popover).text_color(t.foreground).text_size(13)
+    return v_flex().id("ide-commands").w_full().py(4).rounded(12).border_1().border_color(t.border).bg(t.popover).text_color(t.foreground).text_size(13)
       .on_key_down((e, cx) => {
         if (e.key === "escape") this.dismiss();
         else if (e.key === "down") this.at = Math.min(items.length - 1, this.at + 1);
@@ -104,15 +104,19 @@ export default class Commands extends View {
         this.scroll.scroll_to_item(this.at);
         cx.stop_propagation(); cx.notify();
       })
-      .child(h_flex().h(34).flex_none().px(10).gap(8).items_center().rounded(7).border_1().border_color(t.accent).bg(t.background)
+      .child(h_flex().h(40).flex_none().px(14).gap(10).items_center().border_b_1().border_color(hairline(t))
         .child(svg("mods/ide-explorer/icons/command.svg").size(14).text_color(t.dim))
         .child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground)))
-      .child(v_flex().id("cmd-list").h(420).flex_none().overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(items.map((c, i) => h_flex().id(`cmd-${i}`).h(30).flex_none().px(10).gap(8).items_center().rounded(6).cursor_pointer()
+      .child(v_flex().id("cmd-list").h(412).flex_none().py(6).overflow_y_scrollbar().track_scroll(this.scroll)
+        .children(items.map((c, i) => h_flex().id(`cmd-${i}`).h(32).flex_none().mx(UI.inset).px(10).gap(8).items_center().rounded(UI.radius.md).cursor_pointer()
           .when(i === this.at, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => { this.at = i; this.runAt(cx); })
           .child(div().flex_1().truncate().child(c[0]))
-          .when(Boolean(c[1]), (e) => e.child(div().px(6).py(1).rounded(4).bg(t.raised).text_size(11).text_color(t.muted).child(c[1])))))
-        .when(!items.length, (e) => e.child(div().p(10).text_color(t.dim).child("No matching command"))));
+          .when(Boolean(c[1]), (e) => e.child(kbd(t, c[1])))))
+        .when(!items.length, (e) => e.child(div().px(16).py(10).text_color(t.dim).child("No matching command"))))
+      .child(h_flex().h(30).flex_none().px(14).gap(10).items_center().border_t_1().border_color(hairline(t)).text_size(UI.text.xs).text_color(t.dim)
+        .child(h_flex().gap(4).items_center().child(kbd(t, "↑↓")).child("navigate"))
+        .child(h_flex().gap(4).items_center().child(kbd(t, "⏎")).child("run"))
+        .child(h_flex().gap(4).items_center().child(kbd(t, "esc")).child("close")));
   }
 }
