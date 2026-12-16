@@ -34,7 +34,7 @@ export default class Titlebar extends View {
     // Glass: related controls sit together in one floating capsule, like macOS toolbars.
     // An unfocused window's controls fade back, as native title bars do.
     const group = (id, kids) => (glass
-      ? h_flex().id(id).h(32).px(3).gap(1).flex_none().items_center().rounded_full().bg(t.raised).border_1().border_color(t.border).shadow_sm().children(kids)
+      ? h_flex().id(id).h(32).px(3).gap(1).flex_none().items_center().rounded_full().bg(t.popover).border_1().border_color(t.border).shadow_sm().children(kids)
       : h_flex().id(id).gap(2).flex_none().items_center().children(kids)).when(inactive, (e) => e.opacity(0.6));
     const lights = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen
       ? ((root?.traffic_lights?.[0] ?? 14) + BUTTON_SPAN) / (settings()?.zoom ?? 1) : 10;
@@ -53,8 +53,10 @@ export default class Titlebar extends View {
     // on a light capsule so they read in both states, as toolbar controls do on macOS 26.
     const zoom = settings()?.zoom ?? 1, mac = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen;
     const [lx, ly] = root?.traffic_lights ?? [14, 13];
-    const backdrop = mac ? div().absolute().left((lx - 7) / zoom).top((ly + BUTTON_H / 2 - 12) / zoom).w(66 / zoom).h(24 / zoom).rounded_full()
-      .bg(alpha(t.foreground, 0.14)) : null;
+    // Glass: the same capsule as the toolbar groups beside it; solid: a quiet grey pill.
+    const bh = glass ? 32 : 24 / zoom, bw = (glass ? 72 : 66) / zoom;
+    const backdrop = mac ? div().absolute().left((lx - (glass ? 10 : 7)) / zoom).top((ly + BUTTON_H / 2) / zoom - bh / 2).w(bw).h(bh).rounded_full()
+      .map((e) => glass ? e.bg(t.popover).border_1().border_color(t.border).shadow_sm() : e.bg(alpha(t.foreground, 0.14))) : null;
     return h_flex().id("ide-titlebar").relative().size_full().min_w(0).pl(lights).pr(8).gap(2).items_center().text_size(12.8)
       .when(Boolean(backdrop), (e) => e.child(backdrop))
 
@@ -73,7 +75,7 @@ export default class Titlebar extends View {
       ].filter(Boolean)))
       .child(h_flex().flex_1().min_w(0).justify_center()
         .child(h_flex().id("tb-cmd").when(inactive, (e) => e.opacity(0.6)).w(460).max_w_full().h(30).pl(12).pr(6).gap(8).items_center().border_1().border_color(glass ? t.border : hairline(t)).cursor_pointer()
-          .map((e) => glass ? e.rounded_full().bg(t.raised).shadow_sm() : e.rounded(8).bg(alpha(t.background, 0.85)).shadow_xs())
+          .map((e) => glass ? e.rounded_full().bg(t.popover).shadow_sm() : e.rounded(8).bg(alpha(t.background, 0.85)).shadow_xs())
           .text_color(t.dim).hover((s) => s.border_color(t.input).text_color(t.muted))
           .on_mouse_down("left", stop).on_click(() => run("mod.open", { name: "ide-quickopen" }))
           .child(svg("mods/workspace-chrome/search.svg").size(13))
