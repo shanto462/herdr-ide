@@ -112,3 +112,29 @@ export const sh = (script, args = [], opts = {}) => exec("sh", ["-c", script, "i
 // keep their `background`.
 export const isGlass = (t) => /^#[0-9a-f]{8}$/i.test(t.canvas ?? "");
 export const paper = (t) => (isGlass(t) ? t.surface : t.background);
+
+// How diffs are shown, for every diff tab and Git page: { split: side by side, full: whole file }.
+export const DIFFVIEW = "ide.diff.view";
+export const diffView = () => ({ split: false, full: false, ...(shared(DIFFVIEW) ?? {}) });
+export const setDiffView = (patch) => setShared(DIFFVIEW, { ...diffView(), ...patch, at: Date.now() });
+export const FULL = ["-U100000"]; // git diff context for "whole file"
+
+// Diff rows ({ kind: "@" | "+" | "-" | " " | other, a?, b?, text }) as side-by-side pairs:
+// context on both sides, a run of removals beside the additions that follow it, other rows
+// (hunk headers, "\ No newline") across. Each pair keeps its rows' indices (li, ri).
+export function pairRows(rows) {
+  const out = [];
+  for (let i = 0; i < rows.length;) {
+    const r = rows[i];
+    if (r.kind === " ") { out.push({ kind: "pair", l: r, r, li: i, ri: i }); i++; continue; }
+    if (r.kind !== "-" && r.kind !== "+") { out.push({ kind: "row", row: r, i }); i++; continue; }
+    const dels = [], adds = [];
+    while (i < rows.length && rows[i].kind === "-") dels.push(i++);
+    while (i < rows.length && rows[i].kind === "+") adds.push(i++);
+    for (let k = 0; k < Math.max(dels.length, adds.length); k++) {
+      const li = dels[k] ?? null, ri = adds[k] ?? null;
+      out.push({ kind: "pair", l: li === null ? null : rows[li], r: ri === null ? null : rows[ri], li, ri });
+    }
+  }
+  return out;
+}

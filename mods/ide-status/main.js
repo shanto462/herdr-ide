@@ -84,9 +84,12 @@ export default class Status extends View {
       }))
       .child(div().w(1).h(12).mx(4).bg(t.border))
       .when(Boolean(scm?.branch), (e) => e.child(btn("s-branch", h_flex().gap(4).items_center()
-        .child(svg("mods/workspace-chrome/git-branch.svg").size(12)).child(div().max_w(220).truncate().child(scm.branch))
-        .when(Boolean(scm.ahead), (x) => x.child(div().child(`↑${scm.ahead}`))).when(Boolean(scm.behind), (x) => x.child(div().child(`↓${scm.behind}`))),
-        "Switch branch", () => openOverlay({ mod: "ide-branches", kind: "popup", width: 460, height: 520, props: { mode: "switch" } }))))
+        .child(svg("mods/workspace-chrome/git-branch.svg").size(12)).child(div().max_w(220).truncate().child(scm.branch)),
+        "Switch branch", () => openOverlay({ mod: "ide-branches", kind: "popup", width: 460, height: 520, props: { mode: "switch" } }))
+        .child(btn("s-sync", h_flex().gap(4).items_center().child(div().child("⇅"))
+          .when(Boolean(scm.behind), (x) => x.child(div().child(`↓${scm.behind}`))).when(Boolean(scm.ahead), (x) => x.child(div().child(`↑${scm.ahead}`)))
+          .when(!scm.upstream, (x) => x.child(div().child("publish"))),
+          scm.upstream ? `Pull, push or fetch (${scm.upstream})` : "Publish this branch, or fetch", () => openOverlay({ mod: "ide-sync", kind: "popup", width: 340, height: 400 })))))
       .when(Boolean(p?.on), (e) => e.child(div().px(5).text_color(t.accent).child(`⇄ ${p.on}`)))
       .child(div().flex_1())
       .when(Boolean(active), (e) => e

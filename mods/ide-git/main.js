@@ -9,6 +9,17 @@ import { SCM, TURNS, activeSpace, project, ensureProject, openInEditor, fileTint
 
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
 const BASES = "ide.git.base"; // { [repo toplevel]: branch }
+const MENU = { mod: "ide-sync", kind: "popup", width: 340, height: 400 };
+// Pull / push / fetch variants, by command name (ide-sync, the palette and keys send these).
+const SYNC = {
+  fetch: { label: "Fetch", steps: () => [["fetch", "--all", "--prune"]] },
+  pull: { label: "Pull", steps: () => [["pull", "--ff-only"]] },
+  "pull-rebase": { label: "Pull (rebase)", steps: () => [["pull", "--rebase"]] },
+  "pull-merge": { label: "Pull (merge)", steps: () => [["pull", "--no-rebase"]] },
+  push: { label: "Push", steps: (s) => [s.upstream ? ["push"] : ["push", "-u", "origin", "HEAD"]] },
+  "push-force": { label: "Force push", steps: (s) => [s.upstream ? ["push", "--force-with-lease"] : ["push", "-u", "origin", "HEAD"]] },
+  sync: { label: "Sync", steps: (s) => (s.upstream ? [["pull", "--rebase"], ["push"]] : [["push", "-u", "origin", "HEAD"]]) },
+};
 const MAX = 1500;
 
 const keyOf = (p) => (p ? `${p.on ?? ""}|${p.path}` : null);
@@ -44,6 +55,7 @@ export default class Git extends View {
         const c = await nextCommand();
         if (c === "focus") this.input.focus();
         else if (c === "commit") this.commit(cx, false);
+        else if (SYNC[c]) this.sync(c, cx);
         cx.notify();
       }
     });
@@ -168,7 +180,7 @@ export default class Git extends View {
 
   // ---------- actions ----------
 
-  act(cx, label, steps, after) {
+  act(cx, label, steps, after, loud = false) {
     if (this.busy || !this.p) return;
     this.busy = label; this.note = null;
     cx.notify();
@@ -179,7 +191,10 @@ export default class Git extends View {
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim());
         }
         after?.();
-      } catch (e) { this.note = `${label} failed: ${String(e.message ?? e).split("\n").slice(-3).join(" ")}`; }
+      } catch (e) {
+        this.note = `${label} failed: ${String(e.message ?? e).split("\n").slice(-3).join(" ")}`;
+        if (loud) notify({ title: `${label} failed`, body: String(e.message ?? e).split("\n").slice(-3).join("\n"), level: "error" });
+      }
       finally { this.busy = null; this.again = false; this.refresh(cx); cx.notify(); }
     });
   }
@@ -193,10 +208,13 @@ export default class Git extends View {
       finally { this.fetching = false; this.stale = true; }
     });
   }
-  pull(cx) { this.act(cx, "Pull", [["pull", "--ff-only"]]); }
-  push(cx) {
-    const s = this.state;
-    this.act(cx, "Push", [s?.upstream ? ["push"] : ["push", "-u", "origin", "HEAD"]], () => notify({ title: "Pushed", body: s.branch, level: "success", timeout: 2500 }));
+  pull(cx) { this.sync("pull", cx); }
+  push(cx) { this.sync("push", cx); }
+  sync(name, cx) {
+    const s = this.state, op = SYNC[name];
+    if (!s?.repo || !op) return;
+    if (this.busy) { notify({ title: `${op.label}: wait for ${this.busy} to finish`, level: "warning", timeout: 2500 }); return; }
+    this.act(cx, op.label, op.steps(s), () => notify({ title: `${op.label} done`, body: s.upstream ? `${s.branch} ⇄ ${s.upstream}` : s.branch, level: "success", timeout: 2500 }), true);
   }
 
   stage(paths, cx) { this.act(cx, "Stage", [["add", "-A", "--", ...paths]]); }
@@ -306,7 +324,8 @@ export default class Git extends View {
       .when(Boolean(s?.repo), (e) => e
         .child(this.icon("g-fetch", "mods/ide-explorer/icons/fetch.svg", "Fetch all remotes", (cx) => this.fetch(cx), t))
         .child(this.icon("g-pull", "mods/ide-explorer/icons/pull.svg", `Pull (fast-forward only)${s.behind ? ` · ${s.behind} behind` : ""}`, (cx) => this.pull(cx), t, s.behind ? div().child(String(s.behind)) : null))
-        .child(this.icon("g-push", "mods/ide-explorer/icons/push.svg", s.upstream ? `Push to ${s.upstream}${s.ahead ? ` · ${s.ahead} ahead` : ""}` : "Publish branch to origin", (cx) => this.push(cx), t, s.ahead ? div().child(String(s.ahead)) : !s.upstream ? div().child("publish") : null)));
+        .child(this.icon("g-push", "mods/ide-explorer/icons/push.svg", s.upstream ? `Push to ${s.upstream}${s.ahead ? ` · ${s.ahead} ahead` : ""}` : "Publish branch to origin", (cx) => this.push(cx), t, s.ahead ? div().child(String(s.ahead)) : !s.upstream ? div().child("publish") : null))
+        .child(this.icon("g-sync-menu", "mods/ide-explorer/icons/more.svg", "Pull, push and fetch options…", () => openOverlay(MENU), t)));
     if (!p) return v_flex().size_full().bg(t.chrome).text_color(t.dim).child(head).child(div().p(14).child("No project folder"));
     if (s && !s.repo) return v_flex().size_full().bg(t.chrome).text_color(t.dim).text_size(12.5).child(head)
       .child(v_flex().p(14).gap(10).child(div().child(`${p.name} is not a git repository.`))
@@ -323,6 +342,18 @@ export default class Git extends View {
       .child(h_flex().id("g-worktree").flex_none().h(26).px(8).gap(5).items_center().rounded(6).border_1().border_color(t.border).cursor_pointer().hover((x) => x.bg(t.hover))
         .tooltip("Switch worktree (stays in this space)").on_click(() => openOverlay({ mod: "ide-worktrees", kind: "popup", width: 520, height: 460 }))
         .child(svg("mods/ide-explorer/icons/worktree.svg").size(13).text_color(t.muted)).child(div().text_size(11.5).text_color(t.muted).child("worktree")));
+
+    const syncBtn = (id, label, tip, name, primary) => h_flex().id(id).flex_1().h(26).gap(5).items_center().justify_center().rounded(6).cursor_pointer().text_size(11.5).font_medium()
+      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground).border_1().border_color(primary ? t.solid : t.border).hover((x) => x.opacity(0.88))
+      .tooltip(tip).on_click((_e, cx) => this.sync(name, cx)).child(label);
+    const syncBar = !s.upstream
+      ? h_flex().px(10).pb(6).gap(6).flex_none().child(syncBtn("g-publish", "Publish branch", "Push this branch to origin and track it", "push", true))
+      : s.ahead || s.behind
+        ? h_flex().px(10).pb(6).gap(6).flex_none()
+          .when(Boolean(s.behind), (e) => e.child(syncBtn("g-bar-pull", `↓ Pull ${s.behind}`, `Fast-forward from ${s.upstream} (other pulls: ⋯)`, "pull", !s.ahead)))
+          .when(Boolean(s.ahead), (e) => e.child(syncBtn("g-bar-push", `↑ Push ${s.ahead}`, `Push to ${s.upstream}`, "push", !s.behind)))
+          .when(Boolean(s.ahead && s.behind), (e) => e.child(syncBtn("g-bar-sync", "⇅ Sync", `Pull with rebase, then push to ${s.upstream}`, "sync", true)))
+        : null;
 
     const canCommit = Boolean(this.message.trim()) && !this.busy && (s.staged.length || s.changes.length);
     const commitBox = v_flex().px(10).pb(8).gap(6).flex_none()
@@ -392,7 +423,7 @@ export default class Git extends View {
     }
 
     return v_flex().id("ide-git").size_full().min_h(0).bg(t.chrome).text_color(t.foreground).text_size(12.5)
-      .child(head).child(pickers).child(commitBox)
+      .child(head).child(pickers).when(Boolean(syncBar), (e) => e.child(syncBar)).child(commitBox)
       .when(Boolean(this.note || this.error), (e) => e.child(div().px(12).pb(6).text_size(11).text_color(t.ansi1).child(this.note || this.error)))
       .child(v_flex().id("g-list").flex_1().min_h(0).overflow_y_scrollbar().pb(10).border_t(1).border_color(t.border).children(rows));
   }

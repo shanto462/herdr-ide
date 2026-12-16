@@ -7,7 +7,7 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, Scrollbar, v_virtual_list, InputState, Input } from "gpui-base";
 import * as fs from "fs/promises";
 import { props, shared, setShared, exec, notify, openOverlay, agents, appHome, readTextFile, writeTextFile, nextCommand, theme, settings, checking, run, spaces, panes, focused } from "herdr";
-import { FS, CMD, FILETABS, DIRTY, GOTO, CURSOR, REVEAL, activeSpace, project, relTo, openInEditor, closeTab, paper } from "./common.js";
+import { FS, CMD, FILETABS, DIRTY, GOTO, CURSOR, REVEAL, activeSpace, project, relTo, openInEditor, closeTab, paper, diffView, setDiffView, FULL, pairRows } from "./common.js";
 import { resolveLink, findHeading } from "./links.js";
 import { symbols, fromCtags } from "./symbols.js";
 
@@ -174,6 +174,11 @@ export default class IdeEditor extends View {
     if (g && g.at !== this.lastGoto) { this.lastGoto = g.at; if (g.uid === this.uid) { b.line = g.line; b.column = g.column ?? 1; } }
     const c = shared(CMD);
     if (c && c.at !== this.lastCmd) { this.lastCmd = c.at; if (c.id === this.uid) { this.command(c.command, cx); cx.notify(); } }
+    if (b.kind === "diff" && b.rows && !b.loading) {
+      const v = diffView();
+      if (v.full !== b.full) b.state = "stale";
+      if (v.split !== b.split) { b.split = v.split; b.view++; cx.notify(); }
+    }
     if ((b.state === "new" || b.state === "stale") && !b.loading && b.path) this.load(b, cx);
     if (b.code && b.line && !b.loading) this.goLine(b, cx);
     if (b.code && b.wantFocus) { b.wantFocus = false; b.code.focus(); }
@@ -379,7 +384,8 @@ export default class IdeEditor extends View {
   }
 
   loadDiff(b, cx) {
-    b.loading = true;
+    b.loading = true; b.full = diffView().full; b.split = diffView().split;
+    const ctx = b.full ? FULL : [];
     cx.spawn(async (cx) => {
       try {
         const root = b.root ?? project()?.path, rel = b.rel ?? relTo(root, b.path), on = b.on;
@@ -397,14 +403,14 @@ export default class IdeEditor extends View {
           }
         } else {
           // Unstaged (index → working tree) or staged (HEAD → index): hunks act on one side.
-          const diff = (cached) => exec("git", [...READ, "diff", ...(cached ? ["--cached"] : []), "--no-ext-diff", "--no-textconv", "--no-color", "--", rel], { cwd: root, on });
+          const diff = (cached) => exec("git", [...READ, "diff", ...(cached ? ["--cached"] : []), ...ctx, "--no-ext-diff", "--no-textconv", "--no-color", "--", rel], { cwd: root, on });
           const [unstaged, staged] = await Promise.all([diff(false), diff(true)]);
           const count = (r) => r.stdout.split("\n").filter((l) => /^[+-](?![+-]{2} )/.test(l)).length;
           b.sides = { unstaged: count(unstaged), staged: count(staged) };
           if (!b.side) b.side = !b.sides.unstaged && b.sides.staged ? "staged" : "unstaged";
           const r = b.side === "staged" ? staged : unstaged;
           const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
-          b.patchable = first >= 0 && !b.on;
+          b.patchable = first >= 0 && !b.on && !b.full; // full file is one hunk: stage the file instead
           lines = first < 0 ? [r.stdout.includes("Binary") ? "Binary file changed" : b.side === "staged" ? "Nothing staged in this file" : "No unstaged changes in this file"] : all.slice(first);
           b.diffHeader = first < 0 ? [] : all.slice(0, first);
           this.setDiff(b, lines, cx);
@@ -422,20 +428,21 @@ export default class IdeEditor extends View {
   // Branch diffs (working tree vs the merge-base with a branch) and commit diffs.
   async loadRefDiff(b, root, rel, on, cx) {
     try {
+      const ctx = b.full ? FULL : [];
       let args;
-      if (b.ref.startsWith("commit:")) args = ["show", "--format=", "--no-ext-diff", "--no-textconv", "--no-color", b.ref.slice(7), "--", rel];
-      else if (b.ref.startsWith("turn:")) { const [from, to] = b.ref.slice(5).split(".."); args = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", from, to, "--", rel]; }
+      if (b.ref.startsWith("commit:")) args = ["show", "--format=", ...ctx, "--no-ext-diff", "--no-textconv", "--no-color", b.ref.slice(7), "--", rel];
+      else if (b.ref.startsWith("turn:")) { const [from, to] = b.ref.slice(5).split(".."); args = ["diff", ...ctx, "--no-ext-diff", "--no-textconv", "--no-color", from, to, "--", rel]; }
       else {
         const base = b.ref.slice(5);
         const mb = await exec("git", [...READ, "merge-base", base, "HEAD"], { cwd: root, on });
         if (mb.code !== 0) throw new Error(`No merge-base with ${base}`);
-        args = ["diff", mb.stdout.trim(), "--no-ext-diff", "--no-textconv", "--no-color", "--", rel];
+        args = ["diff", ...ctx, mb.stdout.trim(), "--no-ext-diff", "--no-textconv", "--no-color", "--", rel];
       }
       const r = await exec("git", [...READ, ...args], { cwd: root, on });
       if (r.code !== 0) throw new Error(r.stderr.trim());
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
       // Branch and agent-turn diffs end at the working tree, so a hunk can be reverted there.
-      b.patchable = first >= 0 && !b.on && !b.ref.startsWith("commit:");
+      b.patchable = first >= 0 && !b.on && !b.ref.startsWith("commit:") && !b.full;
       b.diffHeader = first < 0 ? [] : all.slice(0, first);
       this.setDiff(b, first < 0 ? [r.stdout.includes("Binary") ? "Binary file changed" : "No differences"] : all.slice(first), cx);
       b.state = "ready"; b.error = null;
@@ -445,8 +452,9 @@ export default class IdeEditor extends View {
 
   setDiff(b, lines, cx) {
     {
-        if (lines.length > 6000 || lines.some((l) => l.length > 2000)) b.patchable = false; // a cut line would corrupt a patch
-        lines = lines.slice(0, 6000).map((l) => (l.length > 2000 ? l.slice(0, 2000) + "…" : l));
+        const cap = b.full ? 20000 : 6000;
+        if (lines.length > cap || lines.some((l) => l.length > 2000)) b.patchable = false; // a cut line would corrupt a patch
+        lines = lines.slice(0, cap).map((l) => (l.length > 2000 ? l.slice(0, 2000) + "…" : l));
         b.rawLines = lines;
         const key = (b.side ?? "") + lines.join("\n");
         if (key !== b.diffKey) {
@@ -454,7 +462,9 @@ export default class IdeEditor extends View {
           b.rows = diffRows(lines);
           b.add = b.rows.filter((r) => r.kind === "+").length;
           b.del = b.rows.filter((r) => r.kind === "-").length;
-          b.diffWidth = Math.max(400, ...lines.map((l) => l.length * 7.6 + 110));
+          const wide = lines.reduce((n, l) => Math.max(n, l.length), 0);
+          b.diffWidth = Math.max(400, wide * 7.6 + 110);
+          b.half = Math.min(wide, 80) * 7.6 + 60; // longer lines clip in side by side
           b.view++;
           cx.notify();
         }
@@ -843,6 +853,7 @@ export default class IdeEditor extends View {
           .child(`${side === "staged" ? "Staged" : "Unstaged"} ${b.sides[side]}`)))))
       .when(b.kind === "diff" && !b.ref && (b.side === "unstaged" && (b.sides?.unstaged || b.untracked)), (e) => e.child(this.button("ed-stage-file", "Stage file", false, (cx) => this.stageFile(b, true, cx), t)))
       .when(b.kind === "diff" && !b.ref && b.side === "staged" && Boolean(b.sides?.staged), (e) => e.child(this.button("ed-unstage-file", "Unstage file", false, (cx) => this.stageFile(b, false, cx), t)))
+      .when(b.kind === "diff", (e) => e.child(this.viewToggles(t)))
       .when(b.kind === "diff", (e) => e.child(this.button("ed-openfile", "Open file", false, (cx) => openInEditor({ kind: "file", path: b.path, on: b.on, rel: b.rel }), t)))
       .when(Boolean(b.csv) && !b.table, (e) => e.child(this.button("ed-csv", "Table", false, (cx) => { b.table = true; b.rowsCsv = null; b.view++; cx.notify(); }, t)))
       .when(Boolean(b.markdown), (e) => e.child(this.button("ed-md", b.mdPreview ? "Edit" : "Preview", false, (cx) => { b.mdPreview = !b.mdPreview; b.sectionAt = 0; b.view++; cx.notify(); }, t)))
@@ -866,6 +877,33 @@ export default class IdeEditor extends View {
       .child(div().whitespace_nowrap().child(r.text));
   }
 
+  // Inline | Side by side, and Changes | Full file: one setting shared by every diff.
+  viewToggles(t) {
+    const v = diffView();
+    const seg = (id, options, current, pick) => h_flex().flex_none().rounded(5).border_1().border_color(t.border).overflow_hidden()
+      .children(options.map(([value, label, tip]) => div().id(`${id}-${label}`).h(20).px(8).flex().items_center().cursor_pointer().text_size(11.5).tooltip(tip)
+        .bg(current === value ? t.selected : t.background).text_color(current === value ? t.foreground : t.dim).hover((x) => x.bg(t.hover))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => { if (current !== value) pick(value); }).child(label)));
+    return h_flex().gap(6).flex_none().items_center()
+      .child(seg("ed-layout", [[false, "Inline", "Old and new lines in one column"], [true, "Side by side", "Old on the left, new on the right"]], v.split, (split) => setDiffView({ split })))
+      .child(seg("ed-ctx", [[false, "Changes", "Only the changed lines and 3 around them, with hunk actions"], [true, "Full file", "The whole file with changes highlighted (stage or revert the file, not hunks)"]], v.full, (full) => setDiffView({ full })));
+  }
+
+  // One side-by-side row; each half is clickable on its own (onSide gets the row index).
+  pairRow(b, p, t, onSide) {
+    const half = (r, i, n, color, id) => h_flex().id(id).flex_1().min_w(b.half).h(20).items_center().overflow_hidden()
+      .when(!r, (e) => e.bg(t.hover))
+      .when(Boolean(r) && r.kind !== " ", (e) => e.bg(color + "1f"))
+      .when(Boolean(r && onSide), (e) => e.cursor_pointer().hover((x) => x.opacity(0.85)).tooltip("Click to comment on this line for the agent").on_click((_e, cx) => onSide(i, cx)))
+      .child(div().w(44).flex_none().text_right().pr(8).text_color(t.dim).child(r ? String(n) : ""))
+      .child(div().w(14).flex_none().text_color(color).child(r && r.kind !== " " ? r.kind : ""))
+      .child(div().whitespace_nowrap().child(r ? r.text : ""));
+    return h_flex().w_full().h(20).flex_none()
+      .child(half(p.l, p.li, p.l?.a, t.ansi1, `pl-${p.li}-${p.ri}`))
+      .child(div().w(1).h_full().flex_none().bg(t.border))
+      .child(half(p.r, p.ri, p.r?.b, t.ansi2, `pr-${p.li}-${p.ri}`));
+  }
+
   hunkHeader(b, r, mode, t) {
     const confirm = b.confirmHunk === r.hunk;
     const act = (id, label, m, kind) => div().id(`${id}-${r.hunk}`).h(18).px(7).flex().items_center().rounded(4).cursor_pointer().text_size(11).font_family(settings().ui_font ?? "Geist")
@@ -885,14 +923,13 @@ export default class IdeEditor extends View {
       if (!b.rows) return div().p(16).text_color(t.dim).child(b.error ?? "Loading changes…");
       if (b.rows.length <= 2500) {
         const mode = !b.patchable ? null : b.ref ? "revert" : b.side === "staged" ? "unstage" : "stage";
-        return div().id(`ed-diff-${b.view}`).flex_1().min_h(0).overflow_scroll().font_family(settings().font_family ?? "JetBrains Mono").text_size(12.5)
-          .child(v_flex().min_w(b.diffWidth).children(b.rows.flatMap((r, i) => {
-            if (r.kind === "@") return [mode ? this.hunkHeader(b, r, mode, t) : this.diffRow(r, t)];
-            if (r.kind !== "+" && r.kind !== "-" && r.kind !== " ") return [this.diffRow(r, t)];
-            const line = r.b ?? r.a, side = r.kind === "-" ? "old" : "new";
+        const startComment = (i, cx) => { this.commentRow = i; this.commentInput.set_value(""); this.commentInput.focus(); cx.notify(); };
+        // A line's review comments and, while open, the input for a new one.
+        const notes = (idxs) => {
+          const out = [];
+          for (const i of idxs) {
+            const r = b.rows[i], line = r.b ?? r.a, side = r.kind === "-" ? "old" : "new";
             const mine = this.comments().filter((c) => c.path === b.path && c.line === line && c.side === side);
-            const out = [div().id(`dr-${i}`).w_full().cursor_pointer().hover((x) => x.opacity(0.85)).tooltip("Click to comment on this line for the agent")
-              .on_click((_e, cx) => { this.commentRow = i; this.commentInput.set_value(""); this.commentInput.focus(); cx.notify(); }).child(this.diffRow(r, t))];
             for (const c of mine) out.push(h_flex().w_full().flex_none().pl(108).pr(12).py(4).gap(8).items_center().bg(t.accent + "1a").border_l(2).border_color(t.accent).font_family(settings().ui_font ?? "Geist").text_size(12)
               .child(div().flex_1().child(c.text))
               .child(div().id(`rc-x-${c.id}`).px(4).rounded(3).cursor_pointer().text_color(t.dim).hover((x) => x.bg(t.hover)).on_click(() => this.removeComment(c.id)).child("×")));
@@ -901,13 +938,29 @@ export default class IdeEditor extends View {
               .child(div().id(`rc-in-${i}`).flex_1().h(26).px(8).flex().items_center().rounded(5).border_1().border_color(t.accent).bg(t.background)
                 .child(Input.new(this.commentInput).flex_1().h_full().text_size(12).text_color(t.foreground)))
               .child(this.button(`rc-add-${i}`, "Add", true, (cx) => this.addComment(b, r, cx), t)));
-            return out;
-          })));
+          }
+          return out;
+        };
+        const header = (r) => (mode ? this.hunkHeader(b, r, mode, t) : this.diffRow(r, t));
+        const rows = b.split
+          ? pairRows(b.rows).flatMap((p) => p.kind === "row"
+            ? [p.row.kind === "@" ? header(p.row) : this.diffRow(p.row, t)]
+            : [this.pairRow(b, p, t, startComment), ...notes(p.li === p.ri ? [p.ri] : [p.li, p.ri].filter((x) => x !== null))])
+          : b.rows.flatMap((r, i) => {
+            if (r.kind === "@") return [header(r)];
+            if (r.kind !== "+" && r.kind !== "-" && r.kind !== " ") return [this.diffRow(r, t)];
+            return [div().id(`dr-${i}`).w_full().cursor_pointer().hover((x) => x.opacity(0.85)).tooltip("Click to comment on this line for the agent")
+              .on_click((_e, cx) => startComment(i, cx)).child(this.diffRow(r, t)), ...notes([i])];
+          });
+        return div().id(`ed-diff-${b.view}`).flex_1().min_h(0).overflow_scroll().font_family(settings().font_family ?? "JetBrains Mono").text_size(12.5)
+          .child(v_flex().min_w(b.split ? 2 * b.half : b.diffWidth).children(rows));
       }
+      const items = b.split ? pairRows(b.rows) : b.rows;
+      const draw = (x) => (!b.split ? this.diffRow(x, t) : x.kind === "row" ? this.diffRow(x.row, t) : this.pairRow(b, x, t, null));
       return div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(12.5)
         .child(div().id(`ed-diff-x-${b.view}`).size_full().overflow_x_scrollbar()
-          .child(div().w_full().min_w(b.diffWidth).h_full().child(v_virtual_list(`ed-diff-${b.view}`, b.rows.length, 20, (i) => String(i),
-            (range) => b.rows.slice(range.start, range.end).map((r) => this.diffRow(r, t))).size_full())))
+          .child(div().w_full().min_w(b.split ? 2 * b.half : b.diffWidth).h_full().child(v_virtual_list(`ed-diff-${b.view}`, items.length, 20, (i) => String(i),
+            (range) => items.slice(range.start, range.end).map(draw)).size_full())))
         .child(Scrollbar.vertical(`ed-diff-${b.view}`).viewport_from_layout().absolute().inset_0());
     }
     if (b.viewer && b.viewer !== "text") return this.previewBody(b, t);

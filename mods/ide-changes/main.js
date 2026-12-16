@@ -6,7 +6,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, v_virtual_list, VirtualListScrollHandle, ScrollHandle, Scrollbar, InputState, Input } from "gpui-base";
 import { props, theme, exec, shared, setShared, openOverlay, notify, settings, checking, run } from "herdr";
-import { openInEditor, fileTint, paper, FILETABS } from "./common.js";
+import { openInEditor, fileTint, paper, FILETABS, diffView, setDiffView, FULL, pairRows } from "./common.js";
 
 const PICK = "ide.compare.pick"; // { uid, side: "base" | "head", branch, at } from the branch picker
 const BASES = "ide.git.base";    // { [repo top]: branch } the last base compared against
@@ -72,6 +72,7 @@ export default class Changes extends View {
   }
 
   mode() { return this.ref.split(":")[0]; }
+  ctx() { return this.full ? FULL : []; }
   git(args, opts = {}) { return exec("git", [...READ, ...args], { cwd: this.top ?? this.cwd, on: this.on, timeout: 120000, ...opts }); }
   range() {
     const r = this.ref.slice(8), i = r.indexOf("...");
@@ -87,6 +88,8 @@ export default class Changes extends View {
 
   // The branch picker reports a new base or head for this tab.
   tick(cx) {
+    if (this.mode() !== "log" && !this.loading && diffView().full !== this.full) this.load(cx);
+    else if (this.cache && diffView().split !== this.cacheSplit) cx.notify();
     const pick = shared(PICK);
     if (!pick || pick.at === this.pickAt) return;
     this.pickAt = pick.at;
@@ -106,7 +109,7 @@ export default class Changes extends View {
 
   load(cx) {
     const gen = (this.gen = (this.gen ?? 0) + 1);
-    this.loading = true; this.error = null;
+    this.loading = true; this.error = null; this.full = diffView().full;
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -139,17 +142,40 @@ export default class Changes extends View {
     if (mb.code !== 0) throw new Error(`${base} and ${head || "your working tree"} share no history, or a branch is missing`);
     const at = mb.stdout.trim();
     const [d, log, counts, untracked] = await Promise.all([
-      this.git(["diff", ...DIFF, at, ...(head ? [head] : [])], { timeout: 180000 }),
+      this.git(["diff", ...DIFF, ...this.ctx(), at, ...(head ? [head] : [])], { timeout: 180000 }),
       this.git(["log", "--format=%H%x1f%h%x1f%an%x1f%ar%x1f%s%x1f%D", "-n", "300", `${base}..${tip}`]),
       this.git(["rev-list", "--left-right", "--count", `${base}...${tip}`]),
       head ? null : this.git(["ls-files", "--others", "--exclude-standard", "-z"]),
     ]);
     if (d.code !== 0) throw new Error((d.stderr || "git diff failed").trim());
-    let text = d.stdout;
+    const files = await this.complete(parseDiff(d.stdout), [at, ...(head ? [head] : [])]);
+    let text = "";
     const fresh = untracked ? untracked.stdout.split("\0").filter(Boolean) : [];
-    for (const path of fresh.slice(0, 50)) text += "\n" + (await this.git(["diff", "--no-index", ...DIFF, "--", "/dev/null", path])).stdout;
+    for (const path of fresh.slice(0, 50)) text += "\n" + (await this.git(["diff", "--no-index", ...DIFF, ...this.ctx(), "--", "/dev/null", path])).stdout;
     const [behind, ahead] = counts.stdout.trim().split(/\s+/).map(Number);
-    return { files: parseDiff(text), commits: parseLog(log.stdout), meta: { base, head, ahead: ahead || 0, behind: behind || 0, untracked: fresh.length } };
+    return { files: [...files, ...parseDiff(text)], commits: parseLog(log.stdout), meta: { base, head, ahead: ahead || 0, behind: behind || 0, untracked: fresh.length } };
+  }
+
+  // Herdr cuts a program's output at a few MB, so a big diff (full-file context, a huge
+  // branch) can lose its last files. Fetch any file that's missing on its own; the last
+  // parsed file may be cut short, so it is fetched again too.
+  async complete(files, range) {
+    const r = await this.git(["diff", "--name-status", "-z", "-M", ...range]);
+    if (r.code !== 0) return files;
+    const want = [];
+    const parts = r.stdout.split("\0").filter(Boolean);
+    for (let i = 0; i < parts.length;) {
+      const status = parts[i++];
+      if (/^[RC]/.test(status)) { want.push({ from: parts[i], path: parts[i + 1] }); i += 2; } else want.push({ path: parts[i++] });
+    }
+    if (files.length >= want.length) return files;
+    const kept = files.slice(0, -1), have = new Set(kept.map((f) => f.path));
+    for (const w of want) {
+      if (have.has(w.path)) continue;
+      const one = await this.git(["diff", ...DIFF, ...this.ctx(), ...range, "--", ...(w.from ? [w.from, w.path] : [w.path])], { timeout: 60000 });
+      kept.push(...parseDiff(one.stdout));
+    }
+    return kept;
   }
 
   async loadCommit() {
@@ -158,9 +184,9 @@ export default class Changes extends View {
     if (info.code !== 0) throw new Error((info.stderr || "Unknown commit").trim());
     const [full, short, author, email, date, ago, parents, refs, ...rest] = info.stdout.split("\x1f");
     const message = rest.join("\x1f").trim(), ps = parents.trim().split(/\s+/).filter(Boolean);
-    const d = ps.length ? await this.git(["diff", ...DIFF, ps[0], full], { timeout: 180000 }) : await this.git(["show", "--format=", ...DIFF, full], { timeout: 180000 });
+    const d = ps.length ? await this.git(["diff", ...DIFF, ...this.ctx(), ps[0], full], { timeout: 180000 }) : await this.git(["show", "--format=", ...DIFF, ...this.ctx(), full], { timeout: 180000 });
     return {
-      files: parseDiff(d.stdout), commits: [],
+      files: ps.length ? await this.complete(parseDiff(d.stdout), [ps[0], full]) : parseDiff(d.stdout), commits: [],
       meta: { sha: full, short, author, email, date, ago, parents: ps, refs: refs.trim().replace(/HEAD -> /, ""), subject: message.split("\n")[0], body: message.split("\n").slice(1).join("\n").trim() },
     };
   }
@@ -177,18 +203,22 @@ export default class Changes extends View {
 
   // The diff as fixed-height rows for the virtual list.
   items() {
-    if (this.cache) return this.cache;
+    const split = diffView().split;
+    if (this.cache && this.cacheSplit === split) return this.cache;
     const out = [];
     this.files.forEach((f, i) => {
       out.push({ key: `f${i}`, type: "file", f, i });
       if (this.folded.has(i)) return;
       if (f.binary) out.push({ key: `n${i}`, type: "note", text: "Binary file" });
       else if (!f.rows.length) out.push({ key: `n${i}`, type: "note", text: f.mark === "R" ? `Renamed from ${f.from}` : "No content changes" });
-      f.rows.forEach((r, k) => out.push({ key: `r${i}-${k}`, type: "row", r }));
+      if (split) pairRows(f.rows).forEach((p, k) => out.push(p.kind === "pair" ? { key: `p${i}-${k}`, type: "pair", p } : { key: `r${i}-${k}`, type: "row", r: p.row }));
+      else f.rows.forEach((r, k) => out.push({ key: `r${i}-${k}`, type: "row", r }));
     });
     let wide = 0;
-    for (const it of out) if (it.type === "row" && it.r.text.length > wide) wide = it.r.text.length;
-    this.width = 130 + Math.min(wide, 400) * 7.6;
+    for (const f of this.files) for (const r of f.rows) if (r.kind !== "@" && r.text.length > wide) wide = r.text.length;
+    this.half = 70 + Math.min(wide, 80) * 7.6; // longer lines clip in side by side
+    this.width = split ? 2 * this.half : 130 + Math.min(wide, 400) * 7.6;
+    this.cacheSplit = split;
     return (this.cache = out);
   }
 
@@ -245,6 +275,7 @@ export default class Changes extends View {
         .child(div().text_color(t.ansi1).child(`−${f.del}`))
         .when(folded, (e) => e.child(div().text_color(t.dim).child(LOCKS.test(f.path) ? "· lockfile, folded" : f.rows.length > FOLD_AT ? `· ${f.rows.length} lines, folded` : "· folded")));
     }
+    if (it.type === "pair") return this.pairRow(it, t);
     if (it.type === "note") return h_flex().id(it.key).w_full().h(ROW).flex_none().pl(44).items_center().italic().text_color(t.dim).child(it.text);
     const r = it.r;
     if (r.kind === "@") return h_flex().id(it.key).w_full().h(ROW).flex_none().px(12).items_center().bg(t.hover).text_color(t.dim).child(div().whitespace_nowrap().child(r.text));
@@ -254,6 +285,33 @@ export default class Changes extends View {
       .child(num(r.a)).child(num(r.b))
       .child(div().w(16).flex_none().text_color(r.kind === "+" ? t.ansi2 : r.kind === "-" ? t.ansi1 : t.dim).child(r.kind === "+" || r.kind === "-" ? r.kind : ""))
       .child(div().whitespace_nowrap().when(r.kind === "\\", (e) => e.italic().text_color(t.dim)).child(r.text || " "));
+  }
+
+  // One side-by-side row: old on the left, new on the right; an empty side is hatched grey.
+  pairRow(it, t) {
+    const side = (r, n, color, id) => h_flex().id(id).flex_1().min_w(this.half).h_full().items_center().overflow_hidden()
+      .when(!r, (e) => e.bg(t.hover))
+      .when(Boolean(r) && r.kind !== " ", (e) => e.bg(color + "1f"))
+      .child(div().w(44).flex_none().text_right().pr(8).text_color(t.dim).child(r ? String(n) : ""))
+      .child(div().w(14).flex_none().text_color(color).child(r && r.kind !== " " ? r.kind : ""))
+      .child(div().whitespace_nowrap().child(r ? r.text || " " : ""));
+    const { l, r } = it.p;
+    return h_flex().id(it.key).w_full().h(ROW).flex_none()
+      .child(side(l, l?.a, t.ansi1, `${it.key}l`))
+      .child(div().w(1).h_full().flex_none().bg(t.border))
+      .child(side(r, r?.b, t.ansi2, `${it.key}r`));
+  }
+
+  // Inline | Side by side, and Changes | Full file: one setting for every diff.
+  viewToggles(t) {
+    const v = diffView();
+    const seg = (id, options, current, pick) => h_flex().flex_none().rounded(6).border_1().border_color(t.border).overflow_hidden().text_size(11.5)
+      .children(options.map(([value, label, tip]) => div().id(`${id}-${label}`).h(22).px(8).flex().items_center().cursor_pointer().tooltip(tip)
+        .bg(current === value ? t.selected : t.background).text_color(current === value ? t.foreground : t.dim).hover((x) => x.bg(t.hover))
+        .on_click(() => { if (current !== value) pick(value); }).child(label)));
+    return h_flex().gap(6).flex_none().items_center()
+      .child(seg("ch-layout", [[false, "Inline", "Old and new lines in one column"], [true, "Side by side", "Old on the left, new on the right"]], v.split, (split) => setDiffView({ split })))
+      .child(seg("ch-ctx", [[false, "Changes", "Only the changed lines and 3 lines around them"], [true, "Full file", "The whole file, changes highlighted"]], v.full, (full) => setDiffView({ full })));
   }
 
   chip(id, children, tip, action, t) {
@@ -298,6 +356,7 @@ export default class Changes extends View {
         .when(Boolean(head), (e) => e.child(this.icon("ch-swap", "mods/ide-explorer/icons/diff.svg", "Swap the two sides", (cx) => this.setRef(`compare:${head}...${base}`, cx), t)))
         .child(div().flex_1())
         .when(Boolean(base) && meta.ahead !== undefined, (e) => e.child(div().text_size(11.5).text_color(t.dim).child(`${meta.ahead} commit${meta.ahead === 1 ? "" : "s"} ahead · ${meta.behind} behind`)))
+        .child(this.viewToggles(t))
         .when(this.files.length > 0, (e) => e.child(this.stats(t)))
         .child(this.stepper(t))
         .child(refresh);
@@ -319,6 +378,7 @@ export default class Changes extends View {
             .tooltip(meta.parents.length > 1 ? `Parent ${i + 1}${i === 0 ? " (this diff compares against it)" : ""}` : "Parent commit").on_click(() => this.openCommit({ sha })).child(`parent ${sha.slice(0, 7)}`)))
           .when(Boolean(meta.refs), (e) => e.child(div().px(5).rounded(4).bg(t.accent + "26").text_color(t.accent).child(meta.refs)))
           .child(div().flex_1())
+          .child(this.viewToggles(t))
           .child(this.stats(t))
           .child(this.stepper(t))));
     }
